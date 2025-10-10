@@ -232,69 +232,130 @@
 - Cancel session
 - Refresh status
 
-### **Phase 6: Cron Jobs**
+### **Phase 6: Real-Time Session Monitoring**
 
-**6.1 Session Polling (`src/cron/sessionMonitor.ts`)**
+**6.1 Long Polling Monitor (`src/services/jules/longPollMonitor.ts`)**
 
-- Run every 30-60 seconds
-- Check all active sessions
-- Fetch new activities
-- Post updates to Discord
-- Update database
-- Handle completions/failures
+- Implement LongPollMonitor class for near real-time session updates
+- Adaptive polling intervals based on session activity (2-15 seconds)
+- Maintain HTTP connections to efficiently check for new activities
+- Process and format activities for Discord in real-time
+- Handle session completion/failure notifications
+- Automatic cleanup when sessions end
+- Error recovery with exponential backoff
 
-### **Phase 7: Utilities & Helpers**
+**6.2 Session Lifecycle Management**
 
-**7.1 Embed Builders (`src/utils/embeds.ts`)**
+- Start long polling immediately when session is created (in `/new` command)
+- Track polling state in database alongside session records
+- Graceful shutdown of polling connections on session completion
+- Concurrent session monitoring with connection limits
+- Memory management for polling state and activity tracking
+
+**6.3 Configuration Updates (added to Phase 1)**
+
+- Add long polling configuration to `bot.config.ts`:
+  - `initialPollDelay: 2000ms` - Fast polling for new sessions
+  - `activePollDelay: 3000ms` - Responsive polling for active sessions
+  - `moderatePollDelay: 8000ms` - Moderate polling for idle sessions
+  - `idlePollDelay: 15000ms` - Slow polling for very idle sessions
+  - `errorRetryDelay: 5000ms` - Delay before retrying failed polls
+  - `maxConcurrentPolls: 50` - Limit concurrent long polling connections
+
+### **Phase 7: Interactive Components**
+
+**7.1 Repo/Branch Confirmation Handlers (`src/interactions/repoConfirmation.ts`)**
+
+- **Approve button:**
+  - Proceed with suggested repo/branch
+  - Create Jules session and start long polling
+  - Update message to show "Creating session..."
+
+- **Deny button:**
+  - Cancel operation
+  - Update message to show "Cancelled"
+  - Delete interaction after 10 seconds
+
+- **Suggest Alternative button:**
+  - Open modal with fields:
+    - Repository (string input, pre-filled with top suggestion)
+    - Branch (string input, pre-filled with top suggestion)
+    - Reason (optional, string input)
+  - On submission:
+    - Validate repo exists in Jules sources
+    - Validate branch exists
+    - Create session with custom inputs and start long polling
+    - Store custom choice for future learning (optional)
+
+**7.2 Plan Approval Buttons**
+
+- Create button components for plan approval
+- Handler in `src/interactions/button.ts` or separate file
+- Call Jules approvePlan API
+
+**7.3 Session Action Buttons**
+
+- View in Jules Web UI
+- Cancel session (stop long polling)
+- Refresh status (manual poll)
+
+### **Phase 8: Utilities & Helpers**
+
+**8.1 Embed Builders (`src/utils/embeds.ts`)**
 
 - Session started embed
 - Activity update embeds
 - Error embeds
 - Completion/PR embeds
 
-**7.2 Permission Checks (`src/utils/permissions.ts`)**
+**8.2 Permission Checks (`src/utils/permissions.ts`)**
 
 - Verify user is bot owner
 - Role-based access if expanded later
 
-**7.3 Validators (`src/utils/validators.ts`)**
+**8.3 Validators (`src/utils/validators.ts`)**
 
 - Validate repo format
 - Validate session IDs
 - Validate message counts
 
-**7.4 AI Prompt Templates (`src/prompts/repoAnalysis.ts`)**
+**8.4 AI Prompt Templates (`src/prompts/repoAnalysis.ts`)**
 
 - Context Analysis Prompt for GPT-4.1
 - Template system for consistent prompt structure
 - Specialized prompts for repo/branch analysis
 
-### **Phase 8: Error Handling & Logging**
+### **Phase 9: Error Handling & Logging**
 
-**8.1 Enhanced Logging**
+**9.1 Enhanced Logging**
 
 - Add logging library (winston/pino)
 - Log all API calls
 - Log session lifecycle events
-- Error tracking
+- Log long polling connection states
+- Error tracking with correlation IDs
 
-**8.2 Error Recovery**
+**9.2 Error Recovery**
 
 - Retry logic for Jules API
-- Graceful degradation
+- Long polling connection recovery
+- Graceful degradation when polling fails
 - User-friendly error messages
+- Circuit breaker pattern for API failures
 
-### **Testing & Quality Assurance**
+### **Phase 10: Testing & Quality Assurance**
 
 1. Test GitHub API integration independently
 2. Test GPT-4.1 context analysis with various scenarios
 3. Test Jules API integration independently
-4. Test prompt building with various contexts
-5. Test Discord message fetching edge cases
-6. Test interactive confirmation flow (approve/deny/alternative)
-7. Test session lifecycle (create → monitor → complete)
-8. Test error scenarios (API failures, invalid repos, timeouts, etc.)
-9. Build and lint checks
+4. Test long polling monitor functionality
+5. Test prompt building with various contexts
+6. Test Discord message fetching edge cases
+7. Test interactive confirmation flow (approve/deny/alternative)
+8. Test session lifecycle (create → long poll → complete)
+9. Test polling error recovery and reconnection
+10. Test concurrent session monitoring limits
+11. Build and lint checks
 
 ### **Important Notes**
 
@@ -304,22 +365,24 @@
 - **User control** - Always confirm before creating sessions
 - **Learning potential** - Track user overrides to improve suggestions (future enhancement)
 - **Timeout handling** - 5-minute window for confirmation, then cancel
-- **No web API needed** - Jules API is RESTful, no webhooks required, polling-based
+- **No web API needed** - Jules API is RESTful, no webhooks required, long polling-based
 - **Self-hosted focus** - Owner-only commands, single user design
 - **Database required** - Need to track session → Discord channel mapping for updates
 - **AI SDK integration** - GPT-4.1 for intelligent prompt crafting from context
-- **Session monitoring** - Critical cron job to poll Jules and post updates to Discord
+- **Real-time monitoring** - Long polling provides near real-time session updates to Discord
 
 ### **Implementation Order**
 
-1. Infrastructure (DB schema changes, dependencies)
+1. Infrastructure (DB schema changes, dependencies, long polling config)
 2. GitHub API client implementation
 3. Context analyzer with GPT-4.1
-4. Basic `/new` command with context gathering
-5. AI-powered suggestion system
-6. Interactive confirmation UI (buttons + modal)
-7. Jules session creation after confirmation
-8. Session monitoring cron (unchanged)
+4. Long polling monitor implementation
+5. Basic `/new` command with context gathering
+6. AI-powered suggestion system
+7. Interactive confirmation UI (buttons + modal)
+8. Jules session creation with long polling startup
 9. Additional commands and polish
+10. Error handling and logging
+11. Testing and quality assurance
 
 This plan creates a complete system where users can trigger coding tasks from Discord, have AI intelligently suggest the most appropriate repository and branch based on full context analysis, confirm selections interactively, monitor progress automatically, and get notified of completion/PRs - all through a self-hosted Discord bot with zero configuration required.
