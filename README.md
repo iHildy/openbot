@@ -1,4 +1,5 @@
 # openbot
+
 A Discord bot for interacting with coding agents like opencode and more
 
 Purpose:
@@ -13,9 +14,5 @@ I named it openbot in reference to [opencode](https://opencode.ai/), but I'll be
 Inspiration:
 Before starting this, I did some research and found [remorses/kimaki](https://github.com/remorses/kimaki), which already uses opencode but isn't quite the implementation I had envisioned.
 And I'm using [this](https://github.com/MastiDev/Discord.js-Advanced-Command-Handler) Discord bot template. It's a bit overkill, but I'll grow into it eventually.
-
-
-
-
 
 ..and yes i'll be using ai to help me develop this. i don't have all the time in the world!

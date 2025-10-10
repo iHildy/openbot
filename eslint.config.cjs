@@ -1,13 +1,15 @@
 // ESLint 9 flat config
-const globals = require("globals");
-const tsParser = require("@typescript-eslint/parser");
-const tsPlugin = require("@typescript-eslint/eslint-plugin");
-const js = require("@eslint/js");
+const globals = require('globals');
+const tsParser = require('@typescript-eslint/parser');
+const tsPlugin = require('@typescript-eslint/eslint-plugin');
+const eslintConfigPrettier = require('eslint-config-prettier');
+const js = require('@eslint/js');
+const eslintPluginPrettierRecommended = require('eslint-plugin-prettier/recommended');
 
 module.exports = [
   // Base config for all JS/TS files
   {
-    files: ["**/*.js", "**/*.ts", "**/*.jsx", "**/*.tsx"],
+    files: ['**/*.js', '**/*.ts', '**/*.jsx', '**/*.tsx'],
     ...js.configs.recommended,
     languageOptions: {
       globals: {
@@ -15,22 +17,21 @@ module.exports = [
         ...globals.node,
       },
       parser: tsParser,
-      ecmaVersion: "latest",
-      sourceType: "module",
+      ecmaVersion: 'latest',
+      sourceType: 'module',
     },
     plugins: {
-      "@typescript-eslint": tsPlugin,
+      '@typescript-eslint': tsPlugin,
     },
     rules: {
       ...tsPlugin.configs.recommended.rules,
-      indent: ["error", "tab"],
-      "linebreak-style": 0,
-      quotes: ["error", "single"],
-      semi: ["error", "always"],
     },
   },
   // Ignores
   {
-    ignores: ["**/node_modules/**", "**/dist/**"],
+    ignores: ['**/node_modules/**', '**/dist/**'],
   },
+  // Prettier
+  eslintConfigPrettier,
+  eslintPluginPrettierRecommended,
 ];

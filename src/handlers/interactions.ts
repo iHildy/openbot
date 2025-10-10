@@ -1,6 +1,6 @@
-import chalk from "chalk";
-import { Client } from "discord.js";
-import fs from "fs";
+import chalk from 'chalk';
+import { Client } from 'discord.js';
+import fs from 'fs';
 
 async function loadInteractions(folderPath: string, client: Client) {
   try {
@@ -8,13 +8,13 @@ async function loadInteractions(folderPath: string, client: Client) {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      const filePath = folderPath + "/" + file;
+      const filePath = folderPath + '/' + file;
       const stats = fs.statSync(filePath);
 
       if (stats.isDirectory()) {
         await loadInteractions(filePath, client);
       } else {
-        const interactionPath = "." + filePath;
+        const interactionPath = '.' + filePath;
         const interaction = await import(`../${interactionPath}?${Date.now()}`);
 
         if (interaction.default.disabled === true) return;
