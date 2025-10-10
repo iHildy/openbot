@@ -5,6 +5,7 @@ const tsPlugin = require('@typescript-eslint/eslint-plugin');
 const eslintConfigPrettier = require('eslint-config-prettier');
 const js = require('@eslint/js');
 const eslintPluginPrettierRecommended = require('eslint-plugin-prettier/recommended');
+const typescriptPaths = require('eslint-plugin-typescript-paths');
 
 module.exports = [
   // Base config for all JS/TS files
@@ -22,6 +23,7 @@ module.exports = [
     },
     plugins: {
       '@typescript-eslint': tsPlugin,
+      'typescript-paths': typescriptPaths,
     },
     rules: {
       ...tsPlugin.configs.recommended.rules,

@@ -26,9 +26,8 @@ export class GitHubClient {
   }
 
   async getUserEvents(username: string) {
-    const { data } = await (
-      this.octokit as any
-    ).rest.activity.listEventsForUser({
+    // @ts-expect-error - listEventsForUser exists but not typed in Octokit
+    const { data } = await this.octokit.rest.activity.listEventsForUser({
       username,
       per_page: 100,
     });

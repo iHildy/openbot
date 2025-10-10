@@ -2,6 +2,24 @@ import { generateObject } from 'ai';
 import { openai } from '@ai-sdk/openai';
 import { z } from 'zod';
 
+export interface GitHubRepo {
+  full_name: string;
+  updated_at: string;
+}
+
+export interface GitHubBranch {
+  name: string;
+}
+
+export interface GitHubCommit {
+  commit: {
+    message: string;
+    author: {
+      date: string;
+    };
+  };
+}
+
 export interface ContextData {
   guildName?: string;
   channelName?: string;
@@ -9,9 +27,9 @@ export interface ContextData {
   previousMessages: string[];
   userTask: string;
   githubActivity: {
-    repos: any[];
-    branches: any[];
-    commits: any[];
+    repos: GitHubRepo[];
+    branches: GitHubBranch[];
+    commits: GitHubCommit[];
   };
 }
 

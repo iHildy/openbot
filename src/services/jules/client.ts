@@ -43,7 +43,7 @@ interface Session {
   }>;
 }
 
-interface Activity {
+export interface Activity {
   name: string;
   id: string;
   description: string;

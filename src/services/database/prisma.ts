@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Prisma } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -14,8 +14,8 @@ export interface CreateSessionData {
   guildName?: string;
   channelName?: string;
   channelDescription?: string;
-  contextMessages?: any;
-  suggestedAlternatives?: any;
+  contextMessages?: Prisma.InputJsonValue;
+  suggestedAlternatives?: Prisma.InputJsonValue;
 }
 
 export async function createSession(data: CreateSessionData) {
@@ -49,11 +49,6 @@ export async function storeActivity(
   } catch (error) {
     throw new Error(`Failed to store activity: ${error}`);
   }
-}
-
-export async function getUserPreferences(discordUserId: string) {
-  // TODO: Implement user preferences table and query
-  return {};
 }
 
 export { prisma };
