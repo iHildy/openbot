@@ -20,6 +20,7 @@ export interface MessageContextConfig {
 export interface PollingConfig {
   sessionUpdateInterval: number;
   activityCheckInterval: number;
+  maxConcurrentPolls: number;
 }
 
 export interface GitHubApiConfig {
@@ -30,12 +31,22 @@ export interface GitHubApiConfig {
   };
 }
 
+export interface LongPollingConfig {
+  initialPollDelay: number;
+  activePollDelay: number;
+  moderatePollDelay: number;
+  idlePollDelay: number;
+  errorRetryDelay: number;
+  maxConcurrentPolls: number;
+}
+
 export interface BotConfig {
   jules: JulesApiConfig;
   aiSdk: AiSdkConfig;
   messageContext: MessageContextConfig;
   polling: PollingConfig;
   github: GitHubApiConfig;
+  longPolling: LongPollingConfig;
 }
 
 export const botConfig: BotConfig = {
@@ -58,6 +69,7 @@ export const botConfig: BotConfig = {
   polling: {
     sessionUpdateInterval: 30000,
     activityCheckInterval: 60000,
+    maxConcurrentPolls: 5,
   },
   github: {
     timeout: 10000,
@@ -65,5 +77,13 @@ export const botConfig: BotConfig = {
       maxRequests: 5000,
       windowMs: 3600000,
     },
+  },
+  longPolling: {
+    initialPollDelay: 2000,
+    activePollDelay: 3000,
+    moderatePollDelay: 8000,
+    idlePollDelay: 15000,
+    errorRetryDelay: 5000,
+    maxConcurrentPolls: 50,
   },
 };

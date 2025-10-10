@@ -29,6 +29,9 @@ model JulesSession {
   channelDescription     String?
   contextMessages        Json?
   suggestedAlternatives  Json?
+  pollingActive          Boolean  @default(false)
+  lastPolledAt           DateTime?
+  pollErrorCount         Int      @default(0)
 
   activities SessionActivity[]
 

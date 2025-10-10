@@ -77,6 +77,12 @@ export default {
           suggestedAlternatives: suggestion.alternatives,
         });
 
+        // Start polling for the session
+        await client.pollingManager.startPolling(
+          session.id,
+          interaction.channelId!
+        );
+
         const sessionEmbed = new EmbedBuilder()
           .setTitle('Jules Session Started')
           .setDescription(`[View Session](${session.url})`)

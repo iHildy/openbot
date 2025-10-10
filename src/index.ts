@@ -7,9 +7,12 @@ import { config } from 'dotenv';
 
 config();
 
+import { PollingManager } from './services/jules/pollingManager.js';
+
 declare module 'discord.js' {
   interface Client {
     interaction: Collection<string, object>;
+    pollingManager: PollingManager;
   }
 }
 
@@ -30,6 +33,7 @@ const client = new Client({
 });
 
 client.interaction = new Collection();
+client.pollingManager = new PollingManager(client);
 
 await loadEvents(client);
 await loadInteractions('./dist/interactions', client);
@@ -38,6 +42,23 @@ await client.login(process.env.BOT_TOKEN!);
 await loadCronJobs('./dist/cron', client);
 await registerApplicationCommands(client);
 
+// Resume polling for active sessions
+await client.pollingManager.resumeActiveSessions();
+
 process.on('uncaughtException', function (err) {
   console.error(err);
+});
+
+process.on('SIGINT', async () => {
+  console.log('Received SIGINT, shutting down gracefully...');
+  await client.pollingManager.shutdown();
+  client.destroy();
+  process.exit(0);
+});
+
+process.on('SIGTERM', async () => {
+  console.log('Received SIGTERM, shutting down gracefully...');
+  await client.pollingManager.shutdown();
+  client.destroy();
+  process.exit(0);
 });
