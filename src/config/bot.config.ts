@@ -52,6 +52,7 @@ export interface BotConfig {
   github: GitHubApiConfig;
   longPolling: LongPollingConfig;
   copilotCli: CopilotCliConfig;
+  activityFilter: string[];
   ownerId: string;
 }
 
@@ -96,6 +97,8 @@ function getBotConfig(): BotConfig {
     copilotCli: {
       enableFullCliTest: false,
     },
+    // Refer to docs/activity-filter.md for the activity filter options
+    activityFilter: ['sessionCompleted', 'sessionFailed'],
     ownerId: process.env.BOT_OWNER_ID || '',
   };
 }

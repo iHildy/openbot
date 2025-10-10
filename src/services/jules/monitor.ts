@@ -1,5 +1,6 @@
 import { Client, EmbedBuilder, TextChannel } from 'discord.js';
 import { logger } from '../../utils/logger.js';
+import { shouldSendActivity } from '../../utils/validators.js';
 import {
   prisma,
   storeActivity,
@@ -91,20 +92,23 @@ export async function monitorSessions(client: Client) {
               JSON.stringify(activity)
             );
 
-            const formatted = formatter.formatActivity(
-              activity,
-              session.sessionId
-            );
+            // Check if this activity type should be sent to Discord
+            if (shouldSendActivity(activity)) {
+              const formatted = formatter.formatActivity(
+                activity,
+                session.sessionId
+              );
 
-            const channel = (await client.channels.fetch(
-              session.discordChannelId
-            )) as TextChannel;
-            if (channel) {
-              await channel.send({
-                embeds: formatted.embeds,
-                components: formatted.components,
-                files: formatted.files,
-              });
+              const channel = (await client.channels.fetch(
+                session.discordChannelId
+              )) as TextChannel;
+              if (channel) {
+                await channel.send({
+                  embeds: formatted.embeds,
+                  components: formatted.components,
+                  files: formatted.files,
+                });
+              }
             }
           }
         }

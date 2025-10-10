@@ -1,5 +1,6 @@
 import { Client, EmbedBuilder, TextChannel } from 'discord.js';
 import { logger } from '../../utils/logger.js';
+import { shouldSendActivity } from '../../utils/validators.js';
 import {
   storeActivity,
   updatePollingState,
@@ -267,6 +268,11 @@ export class LongPollMonitor {
     activity: Activity,
     channel: TextChannel
   ): Promise<void> {
+    // Check if this activity type should be sent to Discord
+    if (!shouldSendActivity(activity)) {
+      return;
+    }
+
     const formatted = this.formatter.formatActivity(activity, this.sessionId);
     await channel.send({
       embeds: formatted.embeds,
