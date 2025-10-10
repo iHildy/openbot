@@ -334,6 +334,7 @@
 - Log session lifecycle events
 - Log long polling connection states
 - Error tracking with correlation IDs
+- Understanding that logs are not always looked at, so critical errors should be DMd to the owner in a nice format with information.
 
 **9.2 Error Recovery**
 
