@@ -35,8 +35,8 @@ This project is a Discord bot built with `discord.js` for interacting with ai co
 ## General Instructions
 
 - Don't create documentation files unless specified by the user.
-- When installing dependencies, use `pnpm install` with the `@latest` tag on each dependency.
-- Prefer using `pnpm` over `npm`, this includes prefering `pnpx` over `npx`.
+- When installing dependencies, use `npm install` with the `@latest` tag on each dependency.
+- Prefer using `npm` over `pnpm or yarn`, this includes prefering `npx` over `pnpx`.
 
 **For handling a new bot event:**
 
@@ -45,9 +45,9 @@ This project is a Discord bot built with `discord.js` for interacting with ai co
 
 **For testing a feature after making significant changes:**
 
-- Ensure the bot is builds successfully with `pnpm build`.
+- Ensure the bot is builds successfully with `npm build`.
 
 ### Enviorment
 
 - Production is deployed on Coolify with a Docker container.
-- Development is done on a local machine with `pnpm dev` (likely already running, don't run it again).
+- Development is done on a local machine with `npm dev` (likely already running, don't run it again).

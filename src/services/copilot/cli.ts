@@ -254,15 +254,39 @@ export function extractJsonFromOutput(output: string): unknown | null {
     'Cleaned output for JSON extraction'
   );
 
+  // Copilot CLI wraps output for readability, breaking JSON across lines
+  // Example: {"key":\n   "value"} needs to become {"key": "value"}
+  const unwrappedOutput = cleanedOutput.replace(/\n\s+/g, ' ');
+
+  logger.debug(
+    {
+      jsonExtraction: {
+        unwrappedOutputLength: unwrappedOutput.length,
+        first100: unwrappedOutput.substring(0, 100),
+        last100: unwrappedOutput.substring(unwrappedOutput.length - 100),
+      },
+    },
+    'Unwrapped output for JSON extraction'
+  );
+
   try {
-    // Try to parse the cleaned entire output as JSON first
-    const result = JSON.parse(cleanedOutput);
+    // Try to parse the unwrapped output first (handles CLI text-wrapping)
+    const result = JSON.parse(unwrappedOutput);
     logger.debug(
-      { jsonExtraction: { method: 'direct', success: true } },
-      'JSON extracted directly from cleaned output'
+      { jsonExtraction: { method: 'unwrapped', success: true } },
+      'JSON extracted from unwrapped output'
     );
     return result;
   } catch {
+    // Try to parse the cleaned entire output as JSON (fallback for non-wrapped)
+    try {
+      const result = JSON.parse(cleanedOutput);
+      logger.debug(
+        { jsonExtraction: { method: 'direct', success: true } },
+        'JSON extracted directly from cleaned output'
+      );
+      return result;
+    } catch {}
     // Try again with trailing comma fixes
     try {
       const fixedCleanedOutput = cleanedOutput
