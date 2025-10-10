@@ -40,6 +40,7 @@ export default {
           return 'messageContextMenu';
         if (interaction.isUserContextMenuCommand()) return 'userContextMenu';
         if (interaction.isCommand()) return 'slashCommand';
+        if (interaction.isAutocomplete()) return 'slashCommand';
         if (interaction.isModalSubmit()) return 'modal';
         if (interaction.isButton()) return 'button';
         if (interaction.isStringSelectMenu()) return 'stringSelectMenu';
