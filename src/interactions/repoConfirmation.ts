@@ -39,6 +39,12 @@ export default {
     if (interaction.customId === 'approve') {
       await interaction.deferUpdate();
 
+      await interaction.editReply({
+        content: 'Creating session...',
+        embeds: [],
+        components: [],
+      });
+
       const julesClient = new JulesClient();
       const sources = await julesClient.listSources();
       const source = sources.find((s) => s.id === `github/${suggestion.repo}`);
@@ -98,10 +104,13 @@ export default {
       }
     } else if (interaction.customId === 'deny') {
       await interaction.editReply({
-        content: 'Session creation denied.',
+        content: 'Cancelled',
         embeds: [],
         components: [],
       });
+      setTimeout(() => {
+        interaction.message!.delete();
+      }, 10000);
     } else if (interaction.customId === 'suggest') {
       const modal = new ModalBuilder()
         .setCustomId('suggest_alternative')
@@ -111,13 +120,21 @@ export default {
         .setCustomId('repo')
         .setLabel('Repository (owner/repo)')
         .setStyle(TextInputStyle.Short)
+        .setValue(suggestion.repo)
         .setRequired(true);
 
       const branchInput = new TextInputBuilder()
         .setCustomId('branch')
         .setLabel('Branch')
         .setStyle(TextInputStyle.Short)
+        .setValue(suggestion.branch)
         .setRequired(true);
+
+      const reasonInput = new TextInputBuilder()
+        .setCustomId('reason')
+        .setLabel('Reason (optional)')
+        .setStyle(TextInputStyle.Paragraph)
+        .setRequired(false);
 
       const row1 = new ActionRowBuilder<TextInputBuilder>().addComponents(
         repoInput
@@ -125,8 +142,11 @@ export default {
       const row2 = new ActionRowBuilder<TextInputBuilder>().addComponents(
         branchInput
       );
+      const row3 = new ActionRowBuilder<TextInputBuilder>().addComponents(
+        reasonInput
+      );
 
-      modal.addComponents(row1, row2);
+      modal.addComponents(row1, row2, row3);
 
       await interaction.showModal(modal);
     }

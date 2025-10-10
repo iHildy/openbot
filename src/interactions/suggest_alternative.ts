@@ -13,6 +13,7 @@ export default {
 
     const repo = interaction.fields.getTextInputValue('repo');
     const branch = interaction.fields.getTextInputValue('branch');
+    const reason = interaction.fields.getTextInputValue('reason');
 
     const data = pendingConfirmations.get(interaction.message!.id);
     if (!data)
@@ -84,7 +85,7 @@ export default {
         channelName,
         channelDescription,
         contextMessages: messages,
-        suggestedAlternatives: [],
+        suggestedAlternatives: [{ repo, branch, reason }],
       });
 
       const sessionEmbed = new EmbedBuilder()

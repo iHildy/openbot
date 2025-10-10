@@ -323,13 +323,13 @@
 
 - Context Analysis Prompt for GPT-4.1
 - Template system for consistent prompt structure
-- Specialized prompts for repo/branch analysis
+- Specialized prompts and prompt exerpts based on inputs and needs. (ex: repo/branch analysis, prompt building, etc.)
 
 ### **Phase 9: Error Handling & Logging**
 
 **9.1 Enhanced Logging**
 
-- Add logging library (winston/pino)
+- Add logging library (pino)
 - Log all API calls
 - Log session lifecycle events
 - Log long polling connection states

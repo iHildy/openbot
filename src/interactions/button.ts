@@ -107,12 +107,24 @@ export default {
         });
       }
     } else if (interaction.customId.startsWith('cancel_session_')) {
+      const sessionId = interaction.customId.split('_')[2];
       await interaction.deferUpdate();
-      await interaction.editReply({
-        content: 'Session cancellation is not supported by the Jules API.',
-        embeds: [],
-        components: [],
-      });
+
+      try {
+        await client.pollingManager.stopPolling(sessionId);
+        await interaction.editReply({
+          content: 'Session polling has been cancelled.',
+          embeds: [],
+          components: [],
+        });
+      } catch (error) {
+        console.error('Error cancelling session polling:', error);
+        await interaction.editReply({
+          content: 'Failed to cancel session polling.',
+          embeds: [],
+          components: [],
+        });
+      }
     } else if (interaction.customId.startsWith('refresh_session_')) {
       const sessionId = interaction.customId.split('_')[2];
       await interaction.deferUpdate();
