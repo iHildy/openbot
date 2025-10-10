@@ -4,8 +4,8 @@ import { GitHubClient } from '../services/github/client.js';
 import { JulesClient } from '../services/jules/client.js';
 import { pendingConfirmations } from '../services/pendingConfirmations.js';
 import {
-    createApiErrorEmbed,
-    createNotFoundErrorEmbed,
+  createApiErrorEmbed,
+  createNotFoundErrorEmbed,
 } from '../utils/embeds.js';
 
 export default {

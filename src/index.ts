@@ -1,11 +1,12 @@
+import { config } from 'dotenv';
+
+config();
+
 import registerApplicationCommands from '@/handlers/application.js';
 import { loadCronJobs } from '@/handlers/cronjobs.js';
 import loadEvents from '@/handlers/events.js';
 import loadInteractions from '@/handlers/interactions.js';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
-import { config } from 'dotenv';
-
-config();
 
 import { PollingManager } from './services/jules/pollingManager.js';
 

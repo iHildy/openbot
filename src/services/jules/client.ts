@@ -110,12 +110,16 @@ interface CreateSessionOptions {
 }
 
 class JulesApiError extends Error {
+  public response?: { status?: number };
+
   constructor(
     public status: number,
-    message: string
+    message: string,
+    response?: { status?: number }
   ) {
     super(message);
     this.name = 'JulesApiError';
+    this.response = response;
   }
 }
 
@@ -124,6 +128,15 @@ export class JulesClient {
   private circuitBreaker: CircuitBreaker;
 
   constructor() {
+    logger.info(
+      {
+        hasApiKey: !!botConfig.jules.apiKey,
+        apiKeyLength: botConfig.jules.apiKey.length,
+        baseUrl: botConfig.jules.baseUrl,
+      },
+      'Initializing JulesClient'
+    );
+
     this.axios = axios.create({
       baseURL: botConfig.jules.baseUrl,
       timeout: botConfig.jules.timeout,
@@ -140,7 +153,11 @@ export class JulesClient {
           await this.delay(1000);
           return this.axios.request(error.config);
         }
-        throw new JulesApiError(error.response?.status || 500, error.message);
+        throw new JulesApiError(
+          error.response?.status || 500,
+          error.message,
+          error.response
+        );
       }
     );
 
@@ -203,6 +220,7 @@ export class JulesClient {
         return response.data;
       } catch (error) {
         lastError = error as Error;
+
         if (!this.isRetryableError(error)) {
           await logError(lastError, correlationId);
           throw lastError;
@@ -340,7 +358,7 @@ export class JulesClient {
     const correlationId = uuidv4();
     await this.circuitBreaker.fire(() =>
       this.retryRequest(
-        () => this.axios.post(`/sessions/${sessionId}:approvePlan`),
+        () => this.axios.post(`/sessions/${sessionId}:approvePlan`, {}),
         correlationId,
         'POST',
         `/sessions/${sessionId}:approvePlan`

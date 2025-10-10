@@ -1,18 +1,18 @@
 import {
-    ActionRowBuilder,
-    ButtonInteraction,
-    Client,
-    EmbedBuilder,
-    ModalBuilder,
-    TextInputBuilder,
-    TextInputStyle,
+  ActionRowBuilder,
+  ButtonInteraction,
+  Client,
+  EmbedBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
 } from 'discord.js';
 import { createSession } from '../services/database/prisma.js';
 import { JulesClient } from '../services/jules/client.js';
 import { pendingConfirmations } from '../services/pendingConfirmations.js';
 import {
-    createApiErrorEmbed,
-    createNotFoundErrorEmbed,
+  createApiErrorEmbed,
+  createNotFoundErrorEmbed,
 } from '../utils/embeds.js';
 import { logger } from '../utils/logger.js';
 

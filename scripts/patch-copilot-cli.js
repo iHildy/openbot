@@ -20,9 +20,9 @@ const copilotIndexPath = path.join(
 // Original model array (as of v0.0.338)
 const originalModels = '["claude-sonnet-4.5","claude-sonnet-4","gpt-5"]';
 
-// Extended model array with gpt-4.1 and other models
+// Extended model array with current GA and public preview models
 const extendedModels =
-  '["gpt-4o","gpt-5","gpt-5-mini","grok-code-fast-1","o3-mini","o1","claude-3.5-sonnet","claude-3.7-sonnet","claude-3.7-sonnet-thought","claude-sonnet-4","claude-sonnet-4.5","gemini-2.0-flash-001","gemini-2.5-pro","gpt-4.1","o4-mini"]';
+  '["gpt-4.1","gpt-5-mini","gpt-5","claude-sonnet-4.5","claude-opus-4.1","claude-sonnet-4","gemini-2.5-pro","grok-code-fast-1"]';
 
 try {
   console.log('🔧 Patching GitHub Copilot CLI to add gpt-4.1 model support...');
