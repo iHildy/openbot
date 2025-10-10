@@ -1,0 +1,1 @@
+- Provide context of JulesSession rows with the same discordChannelId and guildName in the prompt builder, this is very valuable context for the agent to pick a repo and branch.

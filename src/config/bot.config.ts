@@ -1,5 +1,6 @@
 export interface JulesApiConfig {
   baseUrl: string;
+  apiKey: string;
   timeout: number;
   retries: number;
   retryDelay: number;
@@ -39,7 +40,8 @@ export interface BotConfig {
 
 export const botConfig: BotConfig = {
   jules: {
-    baseUrl: 'https://api.jules.ai',
+    baseUrl: 'https://jules.googleapis.com/v1alpha',
+    apiKey: process.env.JULES_API_KEY || '',
     timeout: 30000,
     retries: 3,
     retryDelay: 1000,
