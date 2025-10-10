@@ -1,6 +1,7 @@
 import { openai } from '@ai-sdk/openai';
 import { SlashCommandBuilder } from '@discordjs/builders';
-import { generateText } from 'ai';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { experimental_createMCPClient, generateText } from 'ai';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -11,21 +12,11 @@ import {
   EmbedBuilder,
   TextChannel,
 } from 'discord.js';
-import { GitHubClient } from '../../services/github/client.js';
 import { pendingConfirmations } from '../../services/pendingConfirmations.js';
 import {
   createApiErrorEmbed,
   createPermissionErrorEmbed,
 } from '../../utils/embeds.js';
-
-interface GitHubRepo {
-  full_name: string;
-  updated_at?: string | null | undefined;
-  owner: { login: string };
-  name: string;
-  default_branch?: string;
-  description?: string | null;
-}
 
 interface Suggestion {
   repo: string;
@@ -109,77 +100,36 @@ export default {
       messages = ['Failed to fetch messages'];
     }
 
-    // Fetch GitHub activity
+    // Check GitHub token for MCP authentication
     if (!process.env.GITHUB_TOKEN) {
       return interaction.editReply({
-        embeds: [createApiErrorEmbed('GitHub', 'fetch repository data')],
+        embeds: [createApiErrorEmbed('GitHub', 'MCP authentication')],
       });
     }
-    const githubUsername = interaction.user.username;
-    const githubClient = new GitHubClient(process.env.GITHUB_TOKEN);
-    let repos: GitHubRepo[] = [];
+
+    // Initialize GitHub MCP client
+    let mcpClient;
+    let mcpTools = {};
+    let mcpAvailable = false;
     try {
-      repos = await githubClient.getUserRepos(githubUsername, 'updated');
-      // Keep all repos but prioritize recently updated ones in the summary
-      // The 30-day filter was too restrictive and missed relevant repos
-    } catch {
-      repos = [];
-    }
-
-    let activitySummary = '';
-    // Get comprehensive activity data
-    for (const repo of repos.slice(0, 20)) {
-      try {
-        const branches = await githubClient.getRepoBranches(
-          repo.owner.login,
-          repo.name
-        );
-        const defaultBranch =
-          branches.find((b) => b.name === repo.default_branch) || branches[0];
-
-        if (defaultBranch) {
-          const commits = await githubClient.getRecentCommits(
-            repo.owner.login,
-            repo.name,
-            defaultBranch.name,
-            5
-          );
-          const description = repo.description ? ` (${repo.description})` : '';
-          activitySummary += `Repo: ${repo.full_name}${description}, Default Branch: ${defaultBranch.name}, Recent Commits: ${commits.length}, Last: ${commits[0]?.commit?.committer?.date ?? 'none'}, Total Branches: ${branches.length}\n`;
-        }
-
-        // Also check other recent branches if they have activity
-        for (const branch of branches
-          .slice(0, 3)
-          .filter((b) => b.name !== defaultBranch?.name)) {
-          const commits = await githubClient.getRecentCommits(
-            repo.owner.login,
-            repo.name,
-            branch.name,
-            3
-          );
-          if (commits.length > 0) {
-            activitySummary += `  └─ Branch: ${branch.name}, Commits: ${commits.length}, Last: ${commits[0]?.commit?.committer?.date ?? 'none'}\n`;
-          }
-        }
-      } catch {}
-    }
-
-    // Also get recent user events for additional context
-    let userEvents = '';
-    try {
-      const events = await githubClient.getUserEvents(githubUsername);
-      const recentEvents = events.slice(0, 10);
-      userEvents = recentEvents
-        .map((event: { repo?: { name?: string }; type: string | null; created_at: string | null }) => {
-          const repo = event.repo?.name || 'unknown';
-          const type = event.type;
-          const created = event.created_at;
-          return `${type} in ${repo} at ${created}`;
-        })
-        .join('\n');
-    } catch {
-      userEvents = 'Failed to fetch user events';
+      const githubMcpUrl = new URL('https://api.githubcopilot.com/mcp/');
+      mcpClient = await experimental_createMCPClient({
+        transport: new StreamableHTTPClientTransport(githubMcpUrl, {
+          requestInit: {
+            headers: {
+              Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+            },
+          },
+        }),
+      });
+      mcpTools = await mcpClient.tools();
+      mcpAvailable = Object.keys(mcpTools).length > 0;
+      console.log(
+        `[MCP] Initialized with ${Object.keys(mcpTools).length} tools`
+      );
+    } catch (error) {
+      console.warn('Failed to initialize GitHub MCP client:', error);
+      // Continue without MCP tools if initialization fails
     }
 
     // AI Analysis
@@ -192,11 +142,9 @@ Discord Context:
 
 Recent Discord Messages: ${messages.join('\n')}
 
-GitHub Activity Summary: ${activitySummary}
+${mcpAvailable ? "You have access to GitHub MCP tools to explore repositories, branches, and activity. Use these tools as needed to analyze the user's GitHub profile and suggest the most appropriate repository and branch for this task." : 'You do not have access to external tools. Make your best guess based on the task description and context.'}
 
-Recent GitHub Events: ${userEvents}
-
-Based on the user's task, Discord context (guild, channel, recent messages), and GitHub activity, suggest the best GitHub repo and branch to work on this task. Consider:
+Based on the user's task and Discord context, suggest the best GitHub repo and branch to work on this task. Consider:
 
 1. **Task Content Matching (High Priority)**: Match the task description to repo purpose and functionality
    - Web/app features like payment schedules, admin pages → web application repos
@@ -213,40 +161,62 @@ Based on the user's task, Discord context (guild, channel, recent messages), and
    - Prefer repos with ongoing development over dormant ones
    - But don't let recency override clear semantic mismatches
 
-Analyze each repo's likely purpose based on its name and activity patterns, then match to the task requirements. Return JSON: { "repo": "owner/repo", "branch": "branch", "reasoning": "why", "confidence": 0.0-1.0, "alternatives": [{"repo": "owner/repo", "branch": "branch", "reasoning": "why"}] }`;
+${mcpAvailable ? 'Use the available tools to gather information about repositories and branches before making your suggestion.' : "Since you don't have access to external tools, use your general knowledge to make a reasonable suggestion."}
+
+IMPORTANT: Respond ONLY with valid JSON. Do not include any other text, explanations, or formatting. The response must be parseable JSON.
+
+Return JSON in this exact format: {"repo": "owner/repo", "branch": "branch", "reasoning": "why", "confidence": 0.0-1.0, "alternatives": [{"repo": "owner/repo", "branch": "branch", "reasoning": "why"}]}`;
 
     let suggestion: Suggestion;
     try {
+      console.log(
+        '[AI ANALYSIS] MCP available:',
+        mcpAvailable,
+        'tools:',
+        Object.keys(mcpTools).length
+      );
+
       const result = await generateText({
-        model: openai('gpt-4.1'),
+        model: openai('gpt-4o-mini'), // Use gpt-4o-mini for testing, cheaper and faster
+        tools: mcpAvailable ? mcpTools : undefined,
         prompt,
       });
-      suggestion = JSON.parse(result.text);
-    } catch {
-      return interaction.editReply({
-        embeds: [createApiErrorEmbed('AI service', 'analyze the task')],
-      });
-    }
 
-    // Get branch activity and all branches for suggestion
-    let branchActivity = '';
-    let allBranches = '';
-    try {
-      const [owner, repo] = suggestion.repo.split('/');
-      const branches = await githubClient.getRepoBranches(owner, repo);
-      allBranches = branches.map((b) => b.name).join(', ');
-
-      const commits = await githubClient.getRecentCommits(
-        owner,
-        repo,
-        suggestion.branch,
-        10
+      console.log('[AI ANALYSIS] Raw AI response:', result.text);
+      console.log(
+        '[AI ANALYSIS] Tool calls made:',
+        result.toolCalls?.length || 0
       );
-      branchActivity = `Last commit: ${commits[0]?.commit?.committer?.date ?? 'none'}, Total commits: ${commits.length}`;
-    } catch {
-      branchActivity = 'Failed to fetch branch activity';
-      allBranches = 'Failed to fetch branches';
+
+      if (!result.text || result.text.trim() === '') {
+        throw new Error('AI returned empty response');
+      }
+
+      suggestion = JSON.parse(result.text);
+    } catch (error) {
+      console.error('AI analysis failed:', error);
+      // Fallback: provide a default suggestion without AI analysis
+      console.log('[AI ANALYSIS] Using fallback suggestion');
+      suggestion = {
+        repo: 'ihildy/openbot', // Default to this repo as a fallback
+        branch: 'main',
+        reasoning:
+          'Using default repository as fallback due to AI analysis failure',
+        confidence: 0.1,
+        alternatives: [],
+      };
+    } finally {
+      // Close MCP client if it was initialized
+      if (mcpClient) {
+        try {
+          await mcpClient.close();
+        } catch (error) {
+          console.warn('Failed to close MCP client:', error);
+        }
+      }
     }
+
+    // Branch information will be provided by AI using MCP tools
 
     // Present confirmation
     const embed = new EmbedBuilder()
@@ -254,24 +224,14 @@ Analyze each repo's likely purpose based on its name and activity patterns, then
       .setDescription(
         `**Suggested:** ${suggestion.repo}/${suggestion.branch}\n**Reasoning:** ${suggestion.reasoning}\n**Confidence:** ${(suggestion.confidence * 100).toFixed(1)}%`
       )
-      .addFields(
-        { name: 'Branch Activity', value: branchActivity },
-        {
-          name: 'Available Branches',
-          value:
-            allBranches.length > 1024
-              ? allBranches.substring(0, 1021) + '...'
-              : allBranches,
-        },
-        {
-          name: 'Alternatives',
-          value:
-            suggestion.alternatives
-              .slice(0, 3)
-              .map((a) => `${a.repo}/${a.branch}: ${a.reasoning}`)
-              .join('\n') || 'None',
-        }
-      );
+      .addFields({
+        name: 'Alternatives',
+        value:
+          suggestion.alternatives
+            .slice(0, 3)
+            .map((a) => `${a.repo}/${a.branch}: ${a.reasoning}`)
+            .join('\n') || 'None',
+      });
 
     const approveButton = new ButtonBuilder()
       .setCustomId('approve')
