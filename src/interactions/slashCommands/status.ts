@@ -1,4 +1,11 @@
-import { Client, ChatInputCommandInteraction, EmbedBuilder } from 'discord.js';
+import {
+  Client,
+  ChatInputCommandInteraction,
+  EmbedBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ActionRowBuilder,
+} from 'discord.js';
 import { SlashCommandBuilder } from '@discordjs/builders';
 import { JulesClient, Activity } from '../../services/jules/client.js';
 
@@ -103,7 +110,28 @@ export default {
         embeds.push(activitiesEmbed);
       }
 
-      await interaction.editReply({ embeds });
+      const viewButton = new ButtonBuilder()
+        .setCustomId(`view_session_${sessionId}`)
+        .setLabel('View in Jules Web UI')
+        .setStyle(ButtonStyle.Primary);
+
+      const cancelButton = new ButtonBuilder()
+        .setCustomId(`cancel_session_${sessionId}`)
+        .setLabel('Cancel Session')
+        .setStyle(ButtonStyle.Danger);
+
+      const refreshButton = new ButtonBuilder()
+        .setCustomId(`refresh_session_${sessionId}`)
+        .setLabel('Refresh Status')
+        .setStyle(ButtonStyle.Secondary);
+
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+        viewButton,
+        cancelButton,
+        refreshButton
+      );
+
+      await interaction.editReply({ embeds, components: [row] });
     } catch (error) {
       await interaction.editReply(
         `Failed to fetch session status: ${(error as Error).message}`

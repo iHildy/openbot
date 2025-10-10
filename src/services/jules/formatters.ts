@@ -14,7 +14,7 @@ export interface FormattedMessage {
 }
 
 export class ActivityFormatter {
-  formatActivity(activity: Activity): FormattedMessage {
+  formatActivity(activity: Activity, sessionId?: string): FormattedMessage {
     const embeds: EmbedBuilder[] = [];
     const components: ActionRowBuilder<ButtonBuilder>[] = [];
     const files: AttachmentBuilder[] = [];
@@ -47,12 +47,16 @@ export class ActivityFormatter {
       embeds.push(baseEmbed);
 
       const approveButton = new ButtonBuilder()
-        .setCustomId(`approve_plan_${activity.planGenerated.plan.id}`)
+        .setCustomId(
+          `approve_plan_${sessionId}_${activity.planGenerated.plan.id}`
+        )
         .setLabel('Approve Plan')
         .setStyle(ButtonStyle.Success);
 
       const rejectButton = new ButtonBuilder()
-        .setCustomId(`reject_plan_${activity.planGenerated.plan.id}`)
+        .setCustomId(
+          `reject_plan_${sessionId}_${activity.planGenerated.plan.id}`
+        )
         .setLabel('Reject Plan')
         .setStyle(ButtonStyle.Danger);
 

@@ -51,9 +51,18 @@ export default {
         if (interaction.isUserSelectMenu()) return 'userSelectMenu';
       })();
 
-      const action = client.interaction.get(
+      let action = client.interaction.get(
         `${interactionType}-${interaction.customId || interaction.commandName}`
       ) as CustomInteraction;
+      if (
+        !action &&
+        interaction.isButton() &&
+        ['approve', 'deny', 'suggest'].includes(interaction.customId)
+      ) {
+        action = client.interaction.get(
+          'button-repoConfirmation'
+        ) as CustomInteraction;
+      }
       if (!action) return;
       try {
         action.execute(client, interaction);

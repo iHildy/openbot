@@ -65,7 +65,10 @@ export async function monitorSessions(client: Client) {
               JSON.stringify(activity)
             );
 
-            const formatted = formatter.formatActivity(activity);
+            const formatted = formatter.formatActivity(
+              activity,
+              session.sessionId
+            );
 
             const channel = (await client.channels.fetch(
               session.discordChannelId

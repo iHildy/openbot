@@ -5,9 +5,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ActionRowBuilder,
-  ModalBuilder,
-  TextInputBuilder,
-  TextInputStyle,
   ChannelType,
   TextChannel,
 } from 'discord.js';
@@ -28,10 +25,9 @@ interface Suggestion {
   confidence: number;
   alternatives: Array<{ repo: string; branch: string; reasoning: string }>;
 }
-import { JulesClient } from '../../services/jules/client.js';
-import { createSession } from '../../services/database/prisma.js';
 import { generateText } from 'ai';
 import { openai } from '@ai-sdk/openai';
+import { pendingConfirmations } from '../../services/pendingConfirmations.js';
 
 const commandID = 'new';
 export default {
@@ -222,9 +218,7 @@ Suggest the best GitHub repo and branch to work on this task. Return JSON: { "re
       components: [row],
     });
 
-    // Store pending
-    const pending = new Map();
-    pending.set(message.id, {
+    pendingConfirmations.set(message.id, {
       suggestion,
       task,
       autoApprove,
@@ -233,113 +227,6 @@ Suggest the best GitHub repo and branch to work on this task. Return JSON: { "re
       channelName,
       channelDescription,
       messages,
-    });
-
-    // Wait for response
-    const collector = message.createMessageComponentCollector({
-      time: 5 * 60 * 1000,
-    });
-
-    collector.on('collect', async (i) => {
-      if (i.user.id !== interaction.user.id)
-        return i.reply({ content: 'Not for you.', ephemeral: true });
-
-      if (i.customId === 'approve') {
-        await i.deferUpdate();
-
-        const julesClient = new JulesClient();
-        const sources = await julesClient.listSources();
-        const source = sources.find(
-          (s) => s.id === `github/${suggestion.repo}`
-        );
-        if (!source) {
-          return i.editReply({
-            content: 'Suggested repo not found in Jules sources.',
-            embeds: [],
-            components: [],
-          });
-        }
-
-        try {
-          const session = await julesClient.createSession(
-            task,
-            source.id,
-            suggestion.branch,
-            {
-              requirePlanApproval: !autoApprove,
-              automationMode: autoPr ? 'AUTO_CREATE_PR' : undefined,
-            }
-          );
-
-          await createSession({
-            sessionId: session.id,
-            discordUserId: interaction.user.id,
-            discordChannelId: interaction.channelId!,
-            discordMessageId: interaction.id,
-            prompt: task,
-            sourceRepo: suggestion.repo,
-            branch: suggestion.branch,
-            status: 'created',
-            guildName,
-            channelName,
-            channelDescription,
-            contextMessages: messages,
-            suggestedAlternatives: suggestion.alternatives,
-          });
-
-          const sessionEmbed = new EmbedBuilder()
-            .setTitle('Jules Session Started')
-            .setDescription(`[View Session](${session.url})`)
-            .setColor(0x00ff00);
-
-          await i.editReply({ embeds: [sessionEmbed], components: [] });
-        } catch {
-          await i.editReply({
-            content: 'Failed to create session.',
-            embeds: [],
-            components: [],
-          });
-        }
-      } else if (i.customId === 'deny') {
-        await i.editReply({
-          content: 'Session creation denied.',
-          embeds: [],
-          components: [],
-        });
-      } else if (i.customId === 'suggest') {
-        const modal = new ModalBuilder()
-          .setCustomId('suggest_alternative')
-          .setTitle('Suggest Alternative Repo/Branch');
-
-        const repoInput = new TextInputBuilder()
-          .setCustomId('repo')
-          .setLabel('Repository (owner/repo)')
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true);
-
-        const branchInput = new TextInputBuilder()
-          .setCustomId('branch')
-          .setLabel('Branch')
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true);
-
-        const row1 = new ActionRowBuilder<TextInputBuilder>().addComponents(
-          repoInput
-        );
-        const row2 = new ActionRowBuilder<TextInputBuilder>().addComponents(
-          branchInput
-        );
-
-        modal.addComponents(row1, row2);
-
-        await i.showModal(modal);
-      }
-
-      collector.stop();
-    });
-
-    collector.on('end', () => {
-      pending.delete(message.id);
     });
   },
 };
