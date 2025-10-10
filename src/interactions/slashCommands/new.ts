@@ -1,18 +1,21 @@
+import { openai } from '@ai-sdk/openai';
+import { SlashCommandBuilder } from '@discordjs/builders';
+import { generateText } from 'ai';
 import {
-  Client,
-  ChatInputCommandInteraction,
-  EmbedBuilder,
+  ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  ActionRowBuilder,
   ChannelType,
+  ChatInputCommandInteraction,
+  Client,
+  EmbedBuilder,
   TextChannel,
 } from 'discord.js';
-import { SlashCommandBuilder } from '@discordjs/builders';
 import { GitHubClient } from '../../services/github/client.js';
+import { pendingConfirmations } from '../../services/pendingConfirmations.js';
 import {
-  createPermissionErrorEmbed,
   createApiErrorEmbed,
+  createPermissionErrorEmbed,
 } from '../../utils/embeds.js';
 
 interface GitHubRepo {
@@ -20,6 +23,8 @@ interface GitHubRepo {
   updated_at?: string | null | undefined;
   owner: { login: string };
   name: string;
+  default_branch?: string;
+  description?: string | null;
 }
 
 interface Suggestion {
@@ -29,9 +34,6 @@ interface Suggestion {
   confidence: number;
   alternatives: Array<{ repo: string; branch: string; reasoning: string }>;
 }
-import { generateText } from 'ai';
-import { openai } from '@ai-sdk/openai';
-import { pendingConfirmations } from '../../services/pendingConfirmations.js';
 
 const commandID = 'new';
 export default {
@@ -118,46 +120,105 @@ export default {
     let repos: GitHubRepo[] = [];
     try {
       repos = await githubClient.getUserRepos(githubUsername, 'updated');
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-      repos = repos.filter(
-        (r) => r.updated_at && new Date(r.updated_at) > thirtyDaysAgo
-      );
+      // Keep all repos but prioritize recently updated ones in the summary
+      // The 30-day filter was too restrictive and missed relevant repos
     } catch {
       repos = [];
     }
 
     let activitySummary = '';
-    for (const repo of repos.slice(0, 10)) {
+    // Get comprehensive activity data
+    for (const repo of repos.slice(0, 20)) {
       try {
         const branches = await githubClient.getRepoBranches(
           repo.owner.login,
           repo.name
         );
-        for (const branch of branches.slice(0, 5)) {
+        const defaultBranch =
+          branches.find((b) => b.name === repo.default_branch) || branches[0];
+
+        if (defaultBranch) {
+          const commits = await githubClient.getRecentCommits(
+            repo.owner.login,
+            repo.name,
+            defaultBranch.name,
+            5
+          );
+          const description = repo.description ? ` (${repo.description})` : '';
+          activitySummary += `Repo: ${repo.full_name}${description}, Default Branch: ${defaultBranch.name}, Recent Commits: ${commits.length}, Last: ${commits[0]?.commit?.committer?.date ?? 'none'}, Total Branches: ${branches.length}\n`;
+        }
+
+        // Also check other recent branches if they have activity
+        for (const branch of branches
+          .slice(0, 3)
+          .filter((b) => b.name !== defaultBranch?.name)) {
           const commits = await githubClient.getRecentCommits(
             repo.owner.login,
             repo.name,
             branch.name,
-            5
+            3
           );
-          activitySummary += `Repo: ${repo.full_name}, Branch: ${branch.name}, Commits: ${commits.length}, Last: ${commits[0]?.commit?.committer?.date ?? 'none'}\n`;
+          if (commits.length > 0) {
+            activitySummary += `  └─ Branch: ${branch.name}, Commits: ${commits.length}, Last: ${commits[0]?.commit?.committer?.date ?? 'none'}\n`;
+          }
         }
       } catch {}
+    }
+
+    // Also get recent user events for additional context
+    let userEvents = '';
+    try {
+      const events = await githubClient.getUserEvents(githubUsername);
+      const recentEvents = events.slice(0, 10);
+      userEvents = recentEvents
+        .map((event: { repo?: { name?: string }; type: string | null; created_at: string | null }) => {
+          const repo = event.repo?.name || 'unknown';
+          const type = event.type;
+          const created = event.created_at;
+          return `${type} in ${repo} at ${created}`;
+        })
+        .join('\n');
+    } catch {
+      userEvents = 'Failed to fetch user events';
     }
 
     // AI Analysis
     const prompt = `User task: ${task}
 
-Context messages: ${messages.join('\n')}
+Discord Context:
+- Guild: ${guildName}
+- Channel: ${channelName}
+- Channel Description: ${channelDescription}
 
-GitHub activity: ${activitySummary}
+Recent Discord Messages: ${messages.join('\n')}
 
-Suggest the best GitHub repo and branch to work on this task. Return JSON: { "repo": "owner/repo", "branch": "branch", "reasoning": "why", "confidence": 0.0-1.0, "alternatives": [{"repo": "owner/repo", "branch": "branch", "reasoning": "why"}] }`;
+GitHub Activity Summary: ${activitySummary}
+
+Recent GitHub Events: ${userEvents}
+
+Based on the user's task, Discord context (guild, channel, recent messages), and GitHub activity, suggest the best GitHub repo and branch to work on this task. Consider:
+
+1. **Task Content Matching (High Priority)**: Match the task description to repo purpose and functionality
+   - Web/app features like payment schedules, admin pages → web application repos
+   - Discord bot features → bot repos
+   - Documentation tasks → docs repos
+   - Website/portfolio tasks → personal site repos
+
+2. **Contextual Relevance (Medium Priority)**:
+   - Discord channel name/description indicating project type
+   - Repo and branch names that semantically match the task
+   - Recent activity patterns showing active development areas
+
+3. **Recency (Lower Priority)**: Use recent activity as a tiebreaker, not primary criteria
+   - Prefer repos with ongoing development over dormant ones
+   - But don't let recency override clear semantic mismatches
+
+Analyze each repo's likely purpose based on its name and activity patterns, then match to the task requirements. Return JSON: { "repo": "owner/repo", "branch": "branch", "reasoning": "why", "confidence": 0.0-1.0, "alternatives": [{"repo": "owner/repo", "branch": "branch", "reasoning": "why"}] }`;
 
     let suggestion: Suggestion;
     try {
       const result = await generateText({
-        model: openai('gpt-4o'),
+        model: openai('gpt-4.1'),
         prompt,
       });
       suggestion = JSON.parse(result.text);
@@ -167,10 +228,14 @@ Suggest the best GitHub repo and branch to work on this task. Return JSON: { "re
       });
     }
 
-    // Get branch activity for suggestion
+    // Get branch activity and all branches for suggestion
     let branchActivity = '';
+    let allBranches = '';
     try {
       const [owner, repo] = suggestion.repo.split('/');
+      const branches = await githubClient.getRepoBranches(owner, repo);
+      allBranches = branches.map((b) => b.name).join(', ');
+
       const commits = await githubClient.getRecentCommits(
         owner,
         repo,
@@ -180,6 +245,7 @@ Suggest the best GitHub repo and branch to work on this task. Return JSON: { "re
       branchActivity = `Last commit: ${commits[0]?.commit?.committer?.date ?? 'none'}, Total commits: ${commits.length}`;
     } catch {
       branchActivity = 'Failed to fetch branch activity';
+      allBranches = 'Failed to fetch branches';
     }
 
     // Present confirmation
@@ -190,6 +256,13 @@ Suggest the best GitHub repo and branch to work on this task. Return JSON: { "re
       )
       .addFields(
         { name: 'Branch Activity', value: branchActivity },
+        {
+          name: 'Available Branches',
+          value:
+            allBranches.length > 1024
+              ? allBranches.substring(0, 1021) + '...'
+              : allBranches,
+        },
         {
           name: 'Alternatives',
           value:

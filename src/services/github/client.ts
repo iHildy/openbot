@@ -1,5 +1,5 @@
-import { Octokit } from '@octokit/rest';
 import { throttling } from '@octokit/plugin-throttling';
+import { Octokit } from '@octokit/rest';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../utils/logger.js';
 
@@ -34,17 +34,18 @@ export class GitHubClient {
       {
         correlationId,
         method: 'GET',
-        url: `/users/${username}/events`,
+        url: `/users/${username}/events/public`,
         params: { per_page: 100 },
       },
       'API call started'
     );
     try {
-      // @ts-expect-error - listEventsForUser exists but not typed in Octokit
-      const { data } = await this.octokit.rest.activity.listEventsForUser({
-        username,
-        per_page: 100,
-      });
+      const { data } = await this.octokit.rest.activity.listPublicEventsForUser(
+        {
+          username,
+          per_page: 100,
+        }
+      );
       const duration = Date.now() - startTime;
       logger.info(
         {
@@ -63,7 +64,7 @@ export class GitHubClient {
         {
           correlationId,
           method: 'GET',
-          url: `/users/${username}/events`,
+          url: `/users/${username}/events/public`,
           error: (error as Error).message,
           duration,
         },
