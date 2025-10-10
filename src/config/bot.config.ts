@@ -40,6 +40,10 @@ export interface LongPollingConfig {
   maxConcurrentPolls: number;
 }
 
+export interface CopilotCliConfig {
+  enableFullCliTest: boolean;
+}
+
 export interface BotConfig {
   jules: JulesApiConfig;
   aiSdk: AiSdkConfig;
@@ -47,6 +51,7 @@ export interface BotConfig {
   polling: PollingConfig;
   github: GitHubApiConfig;
   longPolling: LongPollingConfig;
+  copilotCli: CopilotCliConfig;
   ownerId: string;
 }
 
@@ -86,6 +91,9 @@ export const botConfig: BotConfig = {
     idlePollDelay: 15000,
     errorRetryDelay: 5000,
     maxConcurrentPolls: 50,
+  },
+  copilotCli: {
+    enableFullCliTest: false,
   },
   ownerId: process.env.BOT_OWNER_ID || '',
 };

@@ -1,7 +1,7 @@
-import { Client } from 'discord.js';
 import { randomUUID } from 'crypto';
-import { logger } from './logger.js';
+import { Client } from 'discord.js';
 import { botConfig } from '../config/bot.config.js';
+import { logger } from './logger.js';
 
 export function generateCorrelationId(): string {
   return randomUUID();
@@ -34,7 +34,9 @@ function isCriticalError(error: Error): boolean {
     message.includes('api') ||
     message.includes('julesapierror') ||
     message.includes('failed to create session') ||
-    (message.includes('polling') && message.includes('failed'))
+    (message.includes('polling') && message.includes('failed')) ||
+    message.includes('failed to extract json from cli output') ||
+    message.includes('copilot cli failed')
   );
 }
 

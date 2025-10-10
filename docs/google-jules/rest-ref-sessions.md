@@ -7,29 +7,28 @@ A service endpoint is a base URL that specifies the network address of an API se
 https://jules.googleapis.com
 REST Resource: v1alpha.sessions
 Methods
-approvePlan	POST /v1alpha/{session=sessions/*}:approvePlan
+approvePlan POST /v1alpha/{session=sessions/_}:approvePlan
 Approves a plan in a session.
-create	POST /v1alpha/sessions
+create POST /v1alpha/sessions
 Creates a new session.
-get	GET /v1alpha/{name=sessions/*}
+get GET /v1alpha/{name=sessions/_}
 Gets a single session.
-list	GET /v1alpha/sessions
+list GET /v1alpha/sessions
 Lists all sessions.
-sendMessage	POST /v1alpha/{session=sessions/*}:sendMessage
+sendMessage POST /v1alpha/{session=sessions/_}:sendMessage
 Sends a message from the user to a session.
 REST Resource: v1alpha.sessions.activities
 Methods
-get	GET /v1alpha/{name=sessions/*/activities/*}
+get GET /v1alpha/{name=sessions/_/activities/_}
 Gets a single activity.
-list	GET /v1alpha/{parent=sessions/*}/activities
+list GET /v1alpha/{parent=sessions/_}/activities
 Lists activities for a session.
 REST Resource: v1alpha.sources
 Methods
-get	GET /v1alpha/{name=sources/**}
+get GET /v1alpha/{name=sources/\*\*}
 Gets a single source.
-list	GET /v1alpha/sources
+list GET /v1alpha/sources
 Lists sources.
-
 
 REST Resource: sessions
 
@@ -40,86 +39,86 @@ A session is a contiguous amount of work within the same context.
 JSON representation
 
 {
-  "name": string,
-  "id": string,
-  "prompt": string,
-  "sourceContext": {
-    object (SourceContext)
-  },
-  "title": string,
-  "requirePlanApproval": boolean,
-  "automationMode": enum (AutomationMode),
-  "createTime": string,
-  "updateTime": string,
-  "state": enum (State),
-  "url": string,
-  "outputs": [
-    {
-      object (SessionOutput)
-    }
-  ]
+"name": string,
+"id": string,
+"prompt": string,
+"sourceContext": {
+object (SourceContext)
+},
+"title": string,
+"requirePlanApproval": boolean,
+"automationMode": enum (AutomationMode),
+"createTime": string,
+"updateTime": string,
+"state": enum (State),
+"url": string,
+"outputs": [
+{
+object (SessionOutput)
+}
+]
 }
 Fields
-name	
+name
 string
 
 Output only. Identifier. The full resource name (e.g., "sessions/{session}").
 
-id	
+id
 string
 
 Output only. The id of the session. This is the same as the "{session}" part of the resource name (e.g., "sessions/{session}").
 
-prompt	
+prompt
 string
 
 Required. The prompt to start the session with.
 
-sourceContext	
+sourceContext
 object (SourceContext)
 
 Required. The source to use in this session, with additional context.
 
-title	
+title
 string
 
 Optional. If not provided, the system will generate one.
 
-requirePlanApproval	
+requirePlanApproval
 boolean
 
 Optional. Input only. If true, plans the agent generates will require explicit plan approval before the agent starts working. If not set, plans will be auto-approved.
 
-automationMode	
+automationMode
 enum (AutomationMode)
 
 Optional. Input only. The automation mode of the session. If not set, the default automation mode will be used.
 
-createTime	
+createTime
 string (Timestamp format)
 
 Output only. The time the session was created.
 
 Uses RFC 3339, where generated output will always be Z-normalized and use 0, 3, 6 or 9 fractional digits. Offsets other than "Z" are also accepted. Examples: "2014-10-02T15:01:23Z", "2014-10-02T15:01:23.045123456Z" or "2014-10-02T15:01:23+05:30".
 
-updateTime	
+updateTime
 string (Timestamp format)
 
 Output only. The time the session was last updated.
 
 Uses RFC 3339, where generated output will always be Z-normalized and use 0, 3, 6 or 9 fractional digits. Offsets other than "Z" are also accepted. Examples: "2014-10-02T15:01:23Z", "2014-10-02T15:01:23.045123456Z" or "2014-10-02T15:01:23+05:30".
 
-state	
+state
 enum (State)
 
 Output only. The state of the session.
 
-url	
+url
 string
 
 Output only. The URL of the session to view the session in the Jules web app.
 
-outputs[]	
+outputs[]
 object (SessionOutput)
 
 Output only. The outputs of the session, if any.
@@ -130,22 +129,22 @@ Context for how to use a source in a session.
 JSON representation
 
 {
-  "source": string,
+"source": string,
 
-  // Union field context can be only one of the following:
-  "githubRepoContext": {
-    object (GitHubRepoContext)
-  }
-  // End of list of possible types for union field context.
+// Union field context can be only one of the following:
+"githubRepoContext": {
+object (GitHubRepoContext)
+}
+// End of list of possible types for union field context.
 }
 Fields
-source	
+source
 string
 
 Required. The name of the source this context is for. To get the list of sources, use the ListSources API. Format: sources/{source}
 
 Union field context. The context for how to use the source in a session. context can be only one of the following:
-githubRepoContext	
+githubRepoContext
 object (GitHubRepoContext)
 
 Context to use a GitHubRepo in a session.
@@ -156,10 +155,10 @@ Context to use a GitHubRepo in a session.
 JSON representation
 
 {
-  "startingBranch": string
+"startingBranch": string
 }
 Fields
-startingBranch	
+startingBranch
 string
 
 Required. The name of the branch to start the session from.
@@ -168,21 +167,21 @@ AutomationMode
 The automation mode of the session.
 
 Enums
-AUTOMATION_MODE_UNSPECIFIED	The automation mode is unspecified. Default to no automation.
-AUTO_CREATE_PR	Whenever a final code patch is generated in the session, automatically create a branch and a pull request for it, if applicable.
+AUTOMATION_MODE_UNSPECIFIED The automation mode is unspecified. Default to no automation.
+AUTO_CREATE_PR Whenever a final code patch is generated in the session, automatically create a branch and a pull request for it, if applicable.
 State
 State of a session.
 
 Enums
-STATE_UNSPECIFIED	The state is unspecified.
-QUEUED	The session is queued.
-PLANNING	The agent is planning.
-AWAITING_PLAN_APPROVAL	The agent is waiting for plan approval.
-AWAITING_USER_FEEDBACK	The agent is waiting for user feedback.
-IN_PROGRESS	The session is in progress.
-PAUSED	The session is paused.
-FAILED	The session has failed.
-COMPLETED	The session has completed.
+STATE_UNSPECIFIED The state is unspecified.
+QUEUED The session is queued.
+PLANNING The agent is planning.
+AWAITING_PLAN_APPROVAL The agent is waiting for plan approval.
+AWAITING_USER_FEEDBACK The agent is waiting for user feedback.
+IN_PROGRESS The session is in progress.
+PAUSED The session is paused.
+FAILED The session has failed.
+COMPLETED The session has completed.
 SessionOutput
 An output of a session.
 
@@ -190,15 +189,15 @@ JSON representation
 
 {
 
-  // Union field output can be only one of the following:
-  "pullRequest": {
-    object (PullRequest)
-  }
-  // End of list of possible types for union field output.
+// Union field output can be only one of the following:
+"pullRequest": {
+object (PullRequest)
+}
+// End of list of possible types for union field output.
 }
 Fields
 Union field output. An output of the session. output can be only one of the following:
-pullRequest	
+pullRequest
 object (PullRequest)
 
 A pull request created by the session, if applicable.
@@ -209,22 +208,22 @@ A pull request.
 JSON representation
 
 {
-  "url": string,
-  "title": string,
-  "description": string
+"url": string,
+"title": string,
+"description": string
 }
 Fields
-url	
+url
 string
 
 The URL of the pull request.
 
-title	
+title
 string
 
 The title of the pull request.
 
-description	
+description
 string
 
 The description of the pull request.
@@ -241,9 +240,6 @@ Lists all sessions.
 sendMessage
 Sends a message from the user to a session.
 
-
-
-
 Method: sessions.approvePlan
 
 bookmark_border
@@ -256,7 +252,7 @@ The URL uses gRPC Transcoding syntax.
 
 Path parameters
 Parameters
-session	
+session
 string
 
 Required. The resource name of the session to approve the plan in. Format: sessions/{session} It takes the form sessions/{session}.
@@ -266,9 +262,6 @@ The request body must be empty.
 
 Response body
 If successful, the response body is empty.
-
-
-
 
 Method: sessions.create
 
@@ -286,8 +279,6 @@ The request body contains an instance of Session.
 Response body
 If successful, the response body contains a newly created instance of Session.
 
-
-
 Method: sessions.get
 
 bookmark_border
@@ -300,7 +291,7 @@ The URL uses gRPC Transcoding syntax.
 
 Path parameters
 Parameters
-name	
+name
 string
 
 Required. The resource name of the session to retrieve. Format: sessions/{session} It takes the form sessions/{session}.
@@ -310,8 +301,6 @@ The request body must be empty.
 
 Response body
 If successful, the response body contains an instance of Session.
-
-
 
 Method: sessions.list
 
@@ -325,12 +314,12 @@ The URL uses gRPC Transcoding syntax.
 
 Query parameters
 Parameters
-pageSize	
+pageSize
 integer
 
 Optional. The number of sessions to return. Must be between 1 and 100, inclusive. If unset, defaults to 30. If set to greater than 100, it will be coerced to 100.
 
-pageToken	
+pageToken
 string
 
 Optional. A page token, received from a previous sessions.list call.
@@ -346,25 +335,23 @@ If successful, the response body contains data with the following structure:
 JSON representation
 
 {
-  "sessions": [
-    {
-      object (Session)
-    }
-  ],
-  "nextPageToken": string
+"sessions": [
+{
+object (Session)
+}
+],
+"nextPageToken": string
 }
 Fields
-sessions[]	
+sessions[]
 object (Session)
 
 The sessions from the specified request.
 
-nextPageToken	
+nextPageToken
 string
 
 A token, which can be sent as pageToken to retrieve the next page. If this field is omitted, there are no subsequent pages.
-
-
 
 Method: sessions.sendMessage
 
@@ -378,7 +365,7 @@ The URL uses gRPC Transcoding syntax.
 
 Path parameters
 Parameters
-session	
+session
 string
 
 Required. The resource name of the session to post the message to. Format: sessions/{session} It takes the form sessions/{session}.
@@ -389,10 +376,10 @@ The request body contains data with the following structure:
 JSON representation
 
 {
-  "prompt": string
+"prompt": string
 }
 Fields
-prompt	
+prompt
 string
 
 Required. The user prompt to send to the session.

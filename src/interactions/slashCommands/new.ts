@@ -1,6 +1,4 @@
-import { openai } from '@ai-sdk/openai';
 import { SlashCommandBuilder } from '@discordjs/builders';
-import { generateText } from 'ai';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -11,21 +9,14 @@ import {
   EmbedBuilder,
   TextChannel,
 } from 'discord.js';
-import { GitHubClient } from '../../services/github/client.js';
+import { executeCopilotCliWithJson } from '../../services/copilot/cli.js';
 import { pendingConfirmations } from '../../services/pendingConfirmations.js';
 import {
   createApiErrorEmbed,
   createPermissionErrorEmbed,
 } from '../../utils/embeds.js';
-
-interface GitHubRepo {
-  full_name: string;
-  updated_at?: string | null | undefined;
-  owner: { login: string };
-  name: string;
-  default_branch?: string;
-  description?: string | null;
-}
+import { logger } from '../../utils/logger.js';
+import { buildRepoSuggestionPrompt } from '../../utils/promptBuilder.js';
 
 interface Suggestion {
   repo: string;
@@ -109,144 +100,106 @@ export default {
       messages = ['Failed to fetch messages'];
     }
 
-    // Fetch GitHub activity
+    // Check GitHub token for Copilot CLI authentication
     if (!process.env.GITHUB_TOKEN) {
       return interaction.editReply({
-        embeds: [createApiErrorEmbed('GitHub', 'fetch repository data')],
+        embeds: [createApiErrorEmbed('GitHub', 'Copilot CLI authentication')],
       });
-    }
-    const githubUsername = interaction.user.username;
-    const githubClient = new GitHubClient(process.env.GITHUB_TOKEN);
-    let repos: GitHubRepo[] = [];
-    try {
-      repos = await githubClient.getUserRepos(githubUsername, 'updated');
-      // Keep all repos but prioritize recently updated ones in the summary
-      // The 30-day filter was too restrictive and missed relevant repos
-    } catch {
-      repos = [];
-    }
-
-    let activitySummary = '';
-    // Get comprehensive activity data
-    for (const repo of repos.slice(0, 20)) {
-      try {
-        const branches = await githubClient.getRepoBranches(
-          repo.owner.login,
-          repo.name
-        );
-        const defaultBranch =
-          branches.find((b) => b.name === repo.default_branch) || branches[0];
-
-        if (defaultBranch) {
-          const commits = await githubClient.getRecentCommits(
-            repo.owner.login,
-            repo.name,
-            defaultBranch.name,
-            5
-          );
-          const description = repo.description ? ` (${repo.description})` : '';
-          activitySummary += `Repo: ${repo.full_name}${description}, Default Branch: ${defaultBranch.name}, Recent Commits: ${commits.length}, Last: ${commits[0]?.commit?.committer?.date ?? 'none'}, Total Branches: ${branches.length}\n`;
-        }
-
-        // Also check other recent branches if they have activity
-        for (const branch of branches
-          .slice(0, 3)
-          .filter((b) => b.name !== defaultBranch?.name)) {
-          const commits = await githubClient.getRecentCommits(
-            repo.owner.login,
-            repo.name,
-            branch.name,
-            3
-          );
-          if (commits.length > 0) {
-            activitySummary += `  └─ Branch: ${branch.name}, Commits: ${commits.length}, Last: ${commits[0]?.commit?.committer?.date ?? 'none'}\n`;
-          }
-        }
-      } catch {}
-    }
-
-    // Also get recent user events for additional context
-    let userEvents = '';
-    try {
-      const events = await githubClient.getUserEvents(githubUsername);
-      const recentEvents = events.slice(0, 10);
-      userEvents = recentEvents
-        .map((event: { repo?: { name?: string }; type: string | null; created_at: string | null }) => {
-          const repo = event.repo?.name || 'unknown';
-          const type = event.type;
-          const created = event.created_at;
-          return `${type} in ${repo} at ${created}`;
-        })
-        .join('\n');
-    } catch {
-      userEvents = 'Failed to fetch user events';
     }
 
     // AI Analysis
-    const prompt = `User task: ${task}
+    const prompt = buildRepoSuggestionPrompt({
+      task,
+      guildName,
+      channelName,
+      channelDescription,
+      messages,
+    });
 
-Discord Context:
-- Guild: ${guildName}
-- Channel: ${channelName}
-- Channel Description: ${channelDescription}
+    logger.info(
+      {
+        aiAnalysis: {
+          discordUserId: interaction.user.id,
+          discordChannelId: interaction.channelId,
+          task,
+          contextMessagesCount: messages.length,
+          guildName,
+          channelName,
+          promptLength: prompt.length,
+        },
+      },
+      'Starting Copilot CLI analysis for repo suggestion'
+    );
 
-Recent Discord Messages: ${messages.join('\n')}
+    const result = await executeCopilotCliWithJson<Suggestion>({
+      prompt,
+      model: 'gpt-4.1',
+      allowAllTools: true,
+      cwd: process.cwd(),
+      maxRetries: 2, // Retry up to 2 times on JSON extraction failures
+    });
 
-GitHub Activity Summary: ${activitySummary}
-
-Recent GitHub Events: ${userEvents}
-
-Based on the user's task, Discord context (guild, channel, recent messages), and GitHub activity, suggest the best GitHub repo and branch to work on this task. Consider:
-
-1. **Task Content Matching (High Priority)**: Match the task description to repo purpose and functionality
-   - Web/app features like payment schedules, admin pages → web application repos
-   - Discord bot features → bot repos
-   - Documentation tasks → docs repos
-   - Website/portfolio tasks → personal site repos
-
-2. **Contextual Relevance (Medium Priority)**:
-   - Discord channel name/description indicating project type
-   - Repo and branch names that semantically match the task
-   - Recent activity patterns showing active development areas
-
-3. **Recency (Lower Priority)**: Use recent activity as a tiebreaker, not primary criteria
-   - Prefer repos with ongoing development over dormant ones
-   - But don't let recency override clear semantic mismatches
-
-Analyze each repo's likely purpose based on its name and activity patterns, then match to the task requirements. Return JSON: { "repo": "owner/repo", "branch": "branch", "reasoning": "why", "confidence": 0.0-1.0, "alternatives": [{"repo": "owner/repo", "branch": "branch", "reasoning": "why"}] }`;
-
-    let suggestion: Suggestion;
-    try {
-      const result = await generateText({
-        model: openai('gpt-4.1'),
-        prompt,
-      });
-      suggestion = JSON.parse(result.text);
-    } catch {
-      return interaction.editReply({
-        embeds: [createApiErrorEmbed('AI service', 'analyze the task')],
-      });
-    }
-
-    // Get branch activity and all branches for suggestion
-    let branchActivity = '';
-    let allBranches = '';
-    try {
-      const [owner, repo] = suggestion.repo.split('/');
-      const branches = await githubClient.getRepoBranches(owner, repo);
-      allBranches = branches.map((b) => b.name).join(', ');
-
-      const commits = await githubClient.getRecentCommits(
-        owner,
-        repo,
-        suggestion.branch,
-        10
+    if (!result.success || !result.data) {
+      logger.error(
+        {
+          aiAnalysis: {
+            discordUserId: interaction.user.id,
+            discordChannelId: interaction.channelId,
+            success: false,
+            error: result.error,
+            rawOutputLength: result.rawOutput?.length || 0,
+            retriesAttempted: result.retries || 0,
+          },
+        },
+        'Copilot CLI analysis failed for repo suggestion'
       );
-      branchActivity = `Last commit: ${commits[0]?.commit?.committer?.date ?? 'none'}, Total commits: ${commits.length}`;
-    } catch {
-      branchActivity = 'Failed to fetch branch activity';
-      allBranches = 'Failed to fetch branches';
+
+      // Provide user-friendly error messages based on the error type
+      let embedDescription = 'The AI analysis failed to complete.';
+
+      if (result.error?.includes('Failed to extract JSON from CLI output')) {
+        embedDescription =
+          'The AI analysis completed but returned data in an unexpected format. This usually resolves itself on retry.';
+      } else if (result.error?.includes('GitHub')) {
+        embedDescription =
+          'GitHub Copilot CLI authentication failed. Ensure your GITHUB_TOKEN environment variable is set correctly.';
+      }
+
+      return interaction.editReply({
+        embeds: [
+          {
+            title: '❌ Analysis Failed',
+            description: embedDescription,
+            color: 0xff0000,
+            fields: [
+              {
+                name: 'Error Details',
+                value: result.error || 'Unknown error occurred',
+              },
+            ],
+          },
+        ],
+      });
     }
+
+    const suggestion = result.data;
+
+    logger.info(
+      {
+        aiAnalysis: {
+          discordUserId: interaction.user.id,
+          discordChannelId: interaction.channelId,
+          success: true,
+          suggestedRepo: suggestion.repo,
+          suggestedBranch: suggestion.branch,
+          confidence: suggestion.confidence,
+          alternativesCount: suggestion.alternatives.length,
+          reasoning: suggestion.reasoning,
+          retriesUsed: result.retries || 0,
+        },
+      },
+      'Copilot CLI analysis completed successfully'
+    );
 
     // Present confirmation
     const embed = new EmbedBuilder()
@@ -254,24 +207,14 @@ Analyze each repo's likely purpose based on its name and activity patterns, then
       .setDescription(
         `**Suggested:** ${suggestion.repo}/${suggestion.branch}\n**Reasoning:** ${suggestion.reasoning}\n**Confidence:** ${(suggestion.confidence * 100).toFixed(1)}%`
       )
-      .addFields(
-        { name: 'Branch Activity', value: branchActivity },
-        {
-          name: 'Available Branches',
-          value:
-            allBranches.length > 1024
-              ? allBranches.substring(0, 1021) + '...'
-              : allBranches,
-        },
-        {
-          name: 'Alternatives',
-          value:
-            suggestion.alternatives
-              .slice(0, 3)
-              .map((a) => `${a.repo}/${a.branch}: ${a.reasoning}`)
-              .join('\n') || 'None',
-        }
-      );
+      .addFields({
+        name: 'Alternatives',
+        value:
+          suggestion.alternatives
+            .slice(0, 3)
+            .map((a) => `${a.repo}/${a.branch}: ${a.reasoning}`)
+            .join('\n') || 'None',
+      });
 
     const approveButton = new ButtonBuilder()
       .setCustomId('approve')

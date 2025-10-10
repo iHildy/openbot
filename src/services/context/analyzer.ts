@@ -1,6 +1,4 @@
-import { generateObject } from 'ai';
-import { openai } from '@ai-sdk/openai';
-import { z } from 'zod';
+import { executeCopilotCliWithJson } from '../copilot/cli.js';
 
 export interface GitHubRepo {
   full_name: string;
@@ -42,8 +40,7 @@ export interface Suggestion {
 
 export class ContextAnalyzer {
   async analyzeContext(context: ContextData): Promise<Suggestion[]> {
-    const prompt = `
-Based on the following Discord context and GitHub activity data, suggest the top 3 most relevant GitHub repositories and branches for the user's task.
+    const prompt = `Based on the following Discord context and GitHub activity data, suggest the top 3 most relevant GitHub repositories and branches for the user's task.
 
 Discord Context:
 - Guild: ${context.guildName || 'Unknown'}
@@ -58,25 +55,29 @@ GitHub Activity:
 - Recent Commits: ${context.githubActivity.commits.map((c) => `${c.commit.message} (${c.commit.author.date})`).join(', ')}
 
 Analyze the context to infer branch purposes from commit messages and branch names. Return structured suggestions with confidence scores.
-`;
 
-    const { object } = await generateObject({
-      model: openai('gpt-4-turbo'),
-      schema: z.object({
-        suggestions: z
-          .array(
-            z.object({
-              repo: z.string(),
-              branch: z.string(),
-              confidence: z.number().min(0).max(100),
-              reasoning: z.string(),
-            })
-          )
-          .length(3),
-      }),
+IMPORTANT: Respond ONLY with valid JSON. Do not include any other text, explanations, or formatting. The response must be parseable JSON.
+
+Return JSON in this exact format: {"suggestions": [{"repo": "owner/repo", "branch": "branch", "confidence": 0-100, "reasoning": "why"}, {"repo": "owner/repo", "branch": "branch", "confidence": 0-100, "reasoning": "why"}, {"repo": "owner/repo", "branch": "branch", "confidence": 0-100, "reasoning": "why"}]}`;
+
+    const result = await executeCopilotCliWithJson<{
+      suggestions: Array<{
+        repo: string;
+        branch: string;
+        confidence: number;
+        reasoning: string;
+      }>;
+    }>({
       prompt,
+      model: 'gpt-4.1',
+      allowAllTools: true,
+      cwd: process.cwd(),
     });
 
-    return object.suggestions;
+    if (!result.success || !result.data) {
+      throw new Error(`Context analysis failed: ${result.error}`);
+    }
+
+    return result.data.suggestions;
   }
 }

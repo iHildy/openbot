@@ -7,106 +7,106 @@ An activity is a single unit of work within a session.
 JSON representation
 
 {
-  "name": string,
-  "id": string,
-  "description": string,
-  "createTime": string,
-  "originator": string,
-  "artifacts": [
-    {
-      object (Artifact)
-    }
-  ],
+"name": string,
+"id": string,
+"description": string,
+"createTime": string,
+"originator": string,
+"artifacts": [
+{
+object (Artifact)
+}
+],
 
-  // Union field activity can be only one of the following:
-  "agentMessaged": {
-    object (AgentMessaged)
-  },
-  "userMessaged": {
-    object (UserMessaged)
-  },
-  "planGenerated": {
-    object (PlanGenerated)
-  },
-  "planApproved": {
-    object (PlanApproved)
-  },
-  "progressUpdated": {
-    object (ProgressUpdated)
-  },
-  "sessionCompleted": {
-    object (SessionCompleted)
-  },
-  "sessionFailed": {
-    object (SessionFailed)
-  }
-  // End of list of possible types for union field activity.
+// Union field activity can be only one of the following:
+"agentMessaged": {
+object (AgentMessaged)
+},
+"userMessaged": {
+object (UserMessaged)
+},
+"planGenerated": {
+object (PlanGenerated)
+},
+"planApproved": {
+object (PlanApproved)
+},
+"progressUpdated": {
+object (ProgressUpdated)
+},
+"sessionCompleted": {
+object (SessionCompleted)
+},
+"sessionFailed": {
+object (SessionFailed)
+}
+// End of list of possible types for union field activity.
 }
 Fields
-name	
+name
 string
 
 Identifier. The full resource name (e.g., "sessions/{session}/activities/{activity}").
 
-id	
+id
 string
 
 Output only. The id of the activity. This is the same as the "{activity}" part of the resource name (e.g., "sessions/{session}/activities/{activity}").
 
-description	
+description
 string
 
 Output only. A description of this activity.
 
-createTime	
+createTime
 string (Timestamp format)
 
 Output only. The time at which this activity was created.
 
 Uses RFC 3339, where generated output will always be Z-normalized and use 0, 3, 6 or 9 fractional digits. Offsets other than "Z" are also accepted. Examples: "2014-10-02T15:01:23Z", "2014-10-02T15:01:23.045123456Z" or "2014-10-02T15:01:23+05:30".
 
-originator	
+originator
 string
 
 The entity that this activity originated from (e.g. "user", "agent", "system").
 
-artifacts[]	
+artifacts[]
 object (Artifact)
 
 Output only. The artifacts produced by this activity.
 
 Union field activity. The activity content. activity can be only one of the following:
-agentMessaged	
+agentMessaged
 object (AgentMessaged)
 
 The agent posted a message.
 
-userMessaged	
+userMessaged
 object (UserMessaged)
 
 The user posted a message.
 
-planGenerated	
+planGenerated
 object (PlanGenerated)
 
 A plan was generated.
 
-planApproved	
+planApproved
 object (PlanApproved)
 
 A plan was approved.
 
-progressUpdated	
+progressUpdated
 object (ProgressUpdated)
 
 There was a progress update.
 
-sessionCompleted	
+sessionCompleted
 object (SessionCompleted)
 
 The session was completed.
 
-sessionFailed	
+sessionFailed
 object (SessionFailed)
 
 The session failed.
@@ -117,10 +117,10 @@ The agent posted a message.
 JSON representation
 
 {
-  "agentMessage": string
+"agentMessage": string
 }
 Fields
-agentMessage	
+agentMessage
 string
 
 The message the agent posted.
@@ -131,10 +131,10 @@ The user posted a message.
 JSON representation
 
 {
-  "userMessage": string
+"userMessage": string
 }
 Fields
-userMessage	
+userMessage
 string
 
 The message the user posted.
@@ -145,12 +145,12 @@ A plan was generated.
 JSON representation
 
 {
-  "plan": {
-    object (Plan)
-  }
+"plan": {
+object (Plan)
+}
 }
 Fields
-plan	
+plan
 object (Plan)
 
 The plan that was generated.
@@ -161,26 +161,26 @@ A plan is a sequence of steps that the agent will take to complete the task.
 JSON representation
 
 {
-  "id": string,
-  "steps": [
-    {
-      object (PlanStep)
-    }
-  ],
-  "createTime": string
+"id": string,
+"steps": [
+{
+object (PlanStep)
+}
+],
+"createTime": string
 }
 Fields
-id	
+id
 string
 
 Output only. ID for this plan; unique within a session.
 
-steps[]	
+steps[]
 object (PlanStep)
 
 Output only. The steps in the plan.
 
-createTime	
+createTime
 string (Timestamp format)
 
 Output only. Time when the plan was created.
@@ -193,28 +193,28 @@ A step in a plan.
 JSON representation
 
 {
-  "id": string,
-  "title": string,
-  "description": string,
-  "index": integer
+"id": string,
+"title": string,
+"description": string,
+"index": integer
 }
 Fields
-id	
+id
 string
 
 Output only. ID for this step; unique within a plan.
 
-title	
+title
 string
 
 Output only. The title of the step.
 
-description	
+description
 string
 
 Output only. The description of the step.
 
-index	
+index
 integer
 
 Output only. 0-based index into the plan.steps.
@@ -225,10 +225,10 @@ A plan was approved.
 JSON representation
 
 {
-  "planId": string
+"planId": string
 }
 Fields
-planId	
+planId
 string
 
 The ID of the plan that was approved.
@@ -239,16 +239,16 @@ There was a progress update.
 JSON representation
 
 {
-  "title": string,
-  "description": string
+"title": string,
+"description": string
 }
 Fields
-title	
+title
 string
 
 The title of the progress update.
 
-description	
+description
 string
 
 The description of the progress update.
@@ -264,10 +264,10 @@ The session failed.
 JSON representation
 
 {
-  "reason": string
+"reason": string
 }
 Fields
-reason	
+reason
 string
 
 The reason the session failed.
@@ -279,31 +279,31 @@ JSON representation
 
 {
 
-  // Union field content can be only one of the following:
-  "changeSet": {
-    object (ChangeSet)
-  },
-  "media": {
-    object (Media)
-  },
-  "bashOutput": {
-    object (BashOutput)
-  }
-  // End of list of possible types for union field content.
+// Union field content can be only one of the following:
+"changeSet": {
+object (ChangeSet)
+},
+"media": {
+object (Media)
+},
+"bashOutput": {
+object (BashOutput)
+}
+// End of list of possible types for union field content.
 }
 Fields
 Union field content. The artifact content. content can be only one of the following:
-changeSet	
+changeSet
 object (ChangeSet)
 
 A change set was produced (e.g. code changes).
 
-media	
+media
 object (Media)
 
 A media file was produced (e.g. image, video).
 
-bashOutput	
+bashOutput
 object (BashOutput)
 
 A bash output was produced.
@@ -314,22 +314,22 @@ A set of changes to be applied to a source.
 JSON representation
 
 {
-  "source": string,
+"source": string,
 
-  // Union field changes can be only one of the following:
-  "gitPatch": {
-    object (GitPatch)
-  }
-  // End of list of possible types for union field changes.
+// Union field changes can be only one of the following:
+"gitPatch": {
+object (GitPatch)
+}
+// End of list of possible types for union field changes.
 }
 Fields
-source	
+source
 string
 
 The name of the source this change set applies to. Format: sources/{source}
 
 Union field changes. The changes to be applied to the source. changes can be only one of the following:
-gitPatch	
+gitPatch
 object (GitPatch)
 
 A patch in Git format.
@@ -340,22 +340,22 @@ A patch in Git format.
 JSON representation
 
 {
-  "unidiffPatch": string,
-  "baseCommitId": string,
-  "suggestedCommitMessage": string
+"unidiffPatch": string,
+"baseCommitId": string,
+"suggestedCommitMessage": string
 }
 Fields
-unidiffPatch	
+unidiffPatch
 string
 
 The patch in unidiff format.
 
-baseCommitId	
+baseCommitId
 string
 
 The base commit id of the patch. This is the id of the commit that the patch should be applied to.
 
-suggestedCommitMessage	
+suggestedCommitMessage
 string
 
 A suggested commit message for the patch, if one is generated.
@@ -366,18 +366,18 @@ A media output.
 JSON representation
 
 {
-  "data": string,
-  "mimeType": string
+"data": string,
+"mimeType": string
 }
 Fields
-data	
+data
 string (bytes format)
 
 The media data.
 
 A base64-encoded string.
 
-mimeType	
+mimeType
 string
 
 The media mime type.
@@ -388,22 +388,22 @@ A bash output.
 JSON representation
 
 {
-  "command": string,
-  "output": string,
-  "exitCode": integer
+"command": string,
+"output": string,
+"exitCode": integer
 }
 Fields
-command	
+command
 string
 
 The bash command.
 
-output	
+output
 string
 
 The bash output. Includes both stdout and stderr.
 
-exitCode	
+exitCode
 integer
 
 The bash exit code.
@@ -413,10 +413,6 @@ get
 Gets a single activity.
 list
 Lists activities for a session.
-
-
-
-
 
 Method: sessions.activities.get
 
@@ -430,7 +426,7 @@ The URL uses gRPC Transcoding syntax.
 
 Path parameters
 Parameters
-name	
+name
 string
 
 Required. The resource name of the activity to retrieve. Format: sessions/{session}/activities/{activity} It takes the form sessions/{session}/activities/{activities}.
@@ -440,9 +436,6 @@ The request body must be empty.
 
 Response body
 If successful, the response body contains an instance of Activity.
-
-
-
 
 Method: sessions.activities.list
 
@@ -456,19 +449,19 @@ The URL uses gRPC Transcoding syntax.
 
 Path parameters
 Parameters
-parent	
+parent
 string
 
 Required. The parent session, which owns this collection of activities. Format: sessions/{session} It takes the form sessions/{session}.
 
 Query parameters
 Parameters
-pageSize	
+pageSize
 integer
 
 Optional. The number of activities to return. Must be between 1 and 100, inclusive. If unset, defaults to 50. If set to greater than 100, it will be coerced to 100.
 
-pageToken	
+pageToken
 string
 
 Optional. A page token, received from a previous activities.list call.
@@ -484,20 +477,20 @@ If successful, the response body contains data with the following structure:
 JSON representation
 
 {
-  "activities": [
-    {
-      object (Activity)
-    }
-  ],
-  "nextPageToken": string
+"activities": [
+{
+object (Activity)
+}
+],
+"nextPageToken": string
 }
 Fields
-activities[]	
+activities[]
 object (Activity)
 
 The activities from the specified session.
 
-nextPageToken	
+nextPageToken
 string
 
 A token, which can be sent as pageToken to retrieve the next page. If this field is omitted, there are no subsequent pages.

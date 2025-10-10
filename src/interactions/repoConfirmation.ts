@@ -1,20 +1,20 @@
 import {
-  Client,
+  ActionRowBuilder,
   ButtonInteraction,
+  Client,
   EmbedBuilder,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ActionRowBuilder,
 } from 'discord.js';
-import { JulesClient } from '../services/jules/client.js';
 import { createSession } from '../services/database/prisma.js';
+import { JulesClient } from '../services/jules/client.js';
 import { pendingConfirmations } from '../services/pendingConfirmations.js';
-import { logger } from '../utils/logger.js';
 import {
-  createNotFoundErrorEmbed,
   createApiErrorEmbed,
+  createNotFoundErrorEmbed,
 } from '../utils/embeds.js';
+import { logger } from '../utils/logger.js';
 
 export default {
   id: 'repoConfirmation',
@@ -48,6 +48,22 @@ export default {
     if (interaction.customId === 'approve') {
       await interaction.deferUpdate();
 
+      logger.info(
+        {
+          copilotSuggestionApproval: {
+            discordUserId: interaction.user.id,
+            discordChannelId: interaction.channelId,
+            suggestedRepo: suggestion.repo,
+            suggestedBranch: suggestion.branch,
+            confidence: suggestion.confidence,
+            task,
+            autoApprove,
+            autoPr,
+          },
+        },
+        'User approved Copilot CLI repo suggestion, creating Jules session'
+      );
+
       await interaction.editReply({
         content: 'Creating session...',
         embeds: [],
@@ -58,6 +74,17 @@ export default {
       const sources = await julesClient.listSources();
       const source = sources.find((s) => s.id === `github/${suggestion.repo}`);
       if (!source) {
+        logger.warn(
+          {
+            copilotSuggestionApproval: {
+              discordUserId: interaction.user.id,
+              discordChannelId: interaction.channelId,
+              suggestedRepo: suggestion.repo,
+              availableSources: sources.map((s) => s.id),
+            },
+          },
+          'Suggested repository not found in Jules sources'
+        );
         return interaction.editReply({
           embeds: [createNotFoundErrorEmbed('repository in Jules sources')],
           components: [],
@@ -72,9 +99,14 @@ export default {
             discordChannelId: interaction.channelId,
             repo: suggestion.repo,
             branch: suggestion.branch,
-            task: task.substring(0, 100),
+            task,
+            copilotSuggestion: {
+              confidence: suggestion.confidence,
+              reasoning: suggestion.reasoning,
+              alternativesCount: suggestion.alternatives.length,
+            },
           },
-          'Session creation started'
+          'Session creation started from Copilot CLI suggestion'
         );
 
         const session = await julesClient.createSession(
@@ -95,8 +127,12 @@ export default {
             repo: suggestion.repo,
             branch: suggestion.branch,
             state: session.state,
+            copilotSuggestion: {
+              confidence: suggestion.confidence,
+              reasoning: suggestion.reasoning,
+            },
           },
-          'Session created successfully'
+          'Session created successfully from Copilot CLI suggestion'
         );
 
         await createSession({
@@ -116,14 +152,30 @@ export default {
         });
 
         // Start polling for the session
-        logger.info({ sessionId: session.id }, 'Starting session polling');
+        logger.info(
+          {
+            sessionId: session.id,
+            copilotSuggestion: {
+              repo: suggestion.repo,
+              branch: suggestion.branch,
+              confidence: suggestion.confidence,
+            },
+          },
+          'Starting session polling for Copilot-suggested session'
+        );
         await client.pollingManager.startPolling(
           session.id,
           interaction.channelId!
         );
         logger.info(
-          { sessionId: session.id },
-          'Session polling started successfully'
+          {
+            sessionId: session.id,
+            copilotSuggestion: {
+              repo: suggestion.repo,
+              branch: suggestion.branch,
+            },
+          },
+          'Session polling started successfully for Copilot-suggested session'
         );
 
         const sessionEmbed = new EmbedBuilder()
@@ -139,9 +191,13 @@ export default {
             discordChannelId: interaction.channelId,
             repo: suggestion.repo,
             branch: suggestion.branch,
+            copilotSuggestion: {
+              confidence: suggestion.confidence,
+              reasoning: suggestion.reasoning,
+            },
             error: error instanceof Error ? error.message : 'Unknown error',
           },
-          'Session creation failed'
+          'Session creation failed for Copilot CLI suggestion'
         );
         await interaction.editReply({
           embeds: [createApiErrorEmbed('Jules', 'create the session')],
@@ -149,6 +205,7 @@ export default {
         });
       }
     } else if (interaction.customId === 'deny') {
+      await interaction.deferUpdate();
       await interaction.editReply({
         content: 'Cancelled',
         embeds: [],

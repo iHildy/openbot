@@ -1,7 +1,6 @@
-import { generateText } from 'ai';
-import { openai } from '@ai-sdk/openai';
 import { TextChannel } from 'discord.js';
 import { botConfig } from '../../config/bot.config.js';
+import { executeCopilotCli } from '../copilot/cli.js';
 import { MessageContextService } from '../discord/messageContext.js';
 
 const SYSTEM_PROMPT = `You are an expert prompt engineer specializing in crafting prompts for coding agents.
@@ -38,14 +37,19 @@ export class PromptBuilder {
       context
     );
 
-    const result = await generateText({
-      model: openai(botConfig.aiSdk.model),
-      system: SYSTEM_PROMPT,
-      prompt,
-      temperature: botConfig.aiSdk.temperature,
-      maxOutputTokens: botConfig.aiSdk.maxTokens,
+    const fullPrompt = `${SYSTEM_PROMPT}\n\n${prompt}`;
+
+    const result = await executeCopilotCli({
+      prompt: fullPrompt,
+      model: 'gpt-4.1',
+      allowAllTools: true,
+      cwd: process.cwd(),
     });
 
-    return result.text;
+    if (!result.success) {
+      throw new Error(`Prompt building failed: ${result.error}`);
+    }
+
+    return result.output.trim();
   }
 }
