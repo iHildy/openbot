@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { Client } from 'discord.js';
 import { readFileSync } from 'fs';
-import { testGitHubMcpConnection } from '../utils/githubMcpTest.js';
+import { verifyCopilotCliSetup } from '../utils/validators.js';
 const version = JSON.parse(readFileSync('./package.json', 'utf8')).version;
 
 export default {
@@ -17,13 +17,34 @@ export default {
         )
       );
 
+      // Verify Copilot CLI setup
+      console.log('🔧 Verifying GitHub Copilot CLI setup...');
+      const copilotVerification = await verifyCopilotCliSetup();
+
+      if (!copilotVerification.success) {
+        console.error(
+          chalk.red('❌ Copilot CLI verification failed:'),
+          copilotVerification.error
+        );
+        console.error(
+          chalk.red(
+            '🔧 Please ensure GitHub Copilot CLI is properly installed and patched'
+          )
+        );
+        console.error(
+          chalk.red('🔧 Run: pnpm install && node scripts/patch-copilot-cli.js')
+        );
+        console.error(
+          chalk.red('🔧 Make sure GITHUB_TOKEN environment variable is set')
+        );
+        process.exit(1);
+      }
+
       // Set static activity for coding bot
       client.user.setActivity('coding agents', { type: 3 }); // Watching type
-
-      // Test GitHub MCP connection on startup
-      await testGitHubMcpConnection();
     } catch (error) {
-      return console.log(error);
+      console.error(chalk.red('❌ Error during bot startup:'), error);
+      process.exit(1);
     }
   },
 };

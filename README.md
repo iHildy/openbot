@@ -26,12 +26,14 @@ This project includes Docker support for deployment on Coolify.
 The following environment variables need to be configured in Coolify:
 
 #### Required
+
 - `BOT_TOKEN` - Discord bot token
 - `DATABASE_URL` - PostgreSQL connection string
 - `POSTGRES_USER` - PostgreSQL username
 - `POSTGRES_PASSWORD` - PostgreSQL password
 
 #### Optional
+
 - `GITHUB_TOKEN` - GitHub API token for repository access
 - `JULES_API_KEY` - Google Jules API key
 - `OPENAI_API_KEY` - OpenAI API key
@@ -57,6 +59,7 @@ The application connects to the local Supabase database via `DATABASE_URL` point
 ### Building and Running
 
 The Docker setup includes:
+
 - Multi-stage build for optimized images
 - Automatic database migrations on startup
 - PostgreSQL database service
@@ -75,12 +78,14 @@ The Docker setup includes:
 #### Quick Start
 
 To build and run locally:
+
 ```bash
 pnpm docker:build
 pnpm docker:up
 ```
 
 To stop and clean up:
+
 ```bash
 pnpm docker:stop
 pnpm docker:destroy  # Removes all data - use with caution!

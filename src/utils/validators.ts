@@ -1,3 +1,8 @@
+import fs from 'fs';
+import path from 'path';
+import { botConfig } from '../config/bot.config.js';
+import { executeCopilotCli } from '../services/copilot/cli.js';
+
 export function validateRepoFormat(repo: string): boolean {
   return /^[\w.-]+\/[\w.-]+$/.test(repo);
 }
@@ -13,4 +18,77 @@ export function validateSessionIDs(ids: string | string[]): boolean {
 
 export function validateMessageCounts(count: number): boolean {
   return Number.isInteger(count) && count >= 0;
+}
+
+/**
+ * Verify that GitHub Copilot CLI is properly installed and patched
+ */
+export async function verifyCopilotCliSetup(): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  try {
+    // Find the Copilot CLI index.js file
+    const copilotIndexPath = path.join(
+      process.cwd(),
+      'node_modules',
+      '@github',
+      'copilot',
+      'index.js'
+    );
+
+    // Check if CLI is installed
+    if (!fs.existsSync(copilotIndexPath)) {
+      return {
+        success: false,
+        error:
+          'GitHub Copilot CLI not found. Make sure @github/copilot is installed as a dependency.',
+      };
+    }
+
+    // Check if CLI is patched (contains gpt-4.1 model in the specific model array line)
+    const content = fs.readFileSync(copilotIndexPath, 'utf8');
+    const modelArrayLine = content.match(/var Nk=\[.*?\];/)?.[0];
+    if (!modelArrayLine || !modelArrayLine.includes('gpt-4.1')) {
+      return {
+        success: false,
+        error:
+          'GitHub Copilot CLI is not patched. Run "node scripts/patch-copilot-cli.js" to patch it.',
+      };
+    }
+
+    console.log('✅ Copilot CLI patch verified');
+
+    // Test CLI functionality with a simple command (only if enabled in config)
+    if (botConfig.copilotCli.enableFullCliTest) {
+      console.log('🔍 Testing Copilot CLI functionality...');
+      const testResult = await executeCopilotCli({
+        prompt: 'Hello, just testing if you work.',
+        model: 'gpt-4.1',
+        timeout: 10000, // 10 second timeout for test
+        cwd: process.cwd(),
+      });
+
+      if (!testResult.success) {
+        return {
+          success: false,
+          error: `Copilot CLI test failed: ${testResult.error}`,
+        };
+      }
+
+      console.log(
+        '✅ Copilot CLI full verification with API request successful'
+      );
+    } else {
+      console.log(
+        '⏭️  Skipping Copilot CLI full verification with API request (disabled in config)'
+      );
+    }
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: `Error verifying Copilot CLI: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
 }

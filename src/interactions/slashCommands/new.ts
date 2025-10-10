@@ -1,7 +1,4 @@
-import { openai } from '@ai-sdk/openai';
 import { SlashCommandBuilder } from '@discordjs/builders';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { experimental_createMCPClient, generateText } from 'ai';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -12,11 +9,13 @@ import {
   EmbedBuilder,
   TextChannel,
 } from 'discord.js';
+import { executeCopilotCliWithJson } from '../../services/copilot/cli.js';
 import { pendingConfirmations } from '../../services/pendingConfirmations.js';
 import {
   createApiErrorEmbed,
   createPermissionErrorEmbed,
 } from '../../utils/embeds.js';
+import { logger } from '../../utils/logger.js';
 
 interface Suggestion {
   repo: string;
@@ -100,36 +99,11 @@ export default {
       messages = ['Failed to fetch messages'];
     }
 
-    // Check GitHub token for MCP authentication
+    // Check GitHub token for Copilot CLI authentication
     if (!process.env.GITHUB_TOKEN) {
       return interaction.editReply({
-        embeds: [createApiErrorEmbed('GitHub', 'MCP authentication')],
+        embeds: [createApiErrorEmbed('GitHub', 'Copilot CLI authentication')],
       });
-    }
-
-    // Initialize GitHub MCP client
-    let mcpClient;
-    let mcpTools = {};
-    let mcpAvailable = false;
-    try {
-      const githubMcpUrl = new URL('https://api.githubcopilot.com/mcp/');
-      mcpClient = await experimental_createMCPClient({
-        transport: new StreamableHTTPClientTransport(githubMcpUrl, {
-          requestInit: {
-            headers: {
-              Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-            },
-          },
-        }),
-      });
-      mcpTools = await mcpClient.tools();
-      mcpAvailable = Object.keys(mcpTools).length > 0;
-      console.log(
-        `[MCP] Initialized with ${Object.keys(mcpTools).length} tools`
-      );
-    } catch (error) {
-      console.warn('Failed to initialize GitHub MCP client:', error);
-      // Continue without MCP tools if initialization fails
     }
 
     // AI Analysis
@@ -142,9 +116,7 @@ Discord Context:
 
 Recent Discord Messages: ${messages.join('\n')}
 
-${mcpAvailable ? "You have access to GitHub MCP tools to explore repositories, branches, and activity. Use these tools as needed to analyze the user's GitHub profile and suggest the most appropriate repository and branch for this task." : 'You do not have access to external tools. Make your best guess based on the task description and context.'}
-
-Based on the user's task and Discord context, suggest the best GitHub repo and branch to work on this task. Consider:
+Based on the user's task and Discord context, use your tools to suggest the GitHub repo and branch that they are most likely referencing for this task. Consider:
 
 1. **Task Content Matching (High Priority)**: Match the task description to repo purpose and functionality
    - Web/app features like payment schedules, admin pages → web application repos
@@ -161,62 +133,96 @@ Based on the user's task and Discord context, suggest the best GitHub repo and b
    - Prefer repos with ongoing development over dormant ones
    - But don't let recency override clear semantic mismatches
 
-${mcpAvailable ? 'Use the available tools to gather information about repositories and branches before making your suggestion.' : "Since you don't have access to external tools, use your general knowledge to make a reasonable suggestion."}
+Use your knowledge of GitHub repositories and development patterns to make the best suggestion.
 
 IMPORTANT: Respond ONLY with valid JSON. Do not include any other text, explanations, or formatting. The response must be parseable JSON.
 
 Return JSON in this exact format: {"repo": "owner/repo", "branch": "branch", "reasoning": "why", "confidence": 0.0-1.0, "alternatives": [{"repo": "owner/repo", "branch": "branch", "reasoning": "why"}]}`;
 
-    let suggestion: Suggestion;
-    try {
-      console.log(
-        '[AI ANALYSIS] MCP available:',
-        mcpAvailable,
-        'tools:',
-        Object.keys(mcpTools).length
+    logger.info(
+      {
+        aiAnalysis: {
+          discordUserId: interaction.user.id,
+          discordChannelId: interaction.channelId,
+          task,
+          contextMessagesCount: messages.length,
+          guildName,
+          channelName,
+          promptLength: prompt.length,
+        },
+      },
+      'Starting Copilot CLI analysis for repo suggestion'
+    );
+
+    const result = await executeCopilotCliWithJson<Suggestion>({
+      prompt,
+      model: 'gpt-4.1',
+      allowAllTools: true,
+      cwd: process.cwd(),
+      maxRetries: 2, // Retry up to 2 times on JSON extraction failures
+    });
+
+    if (!result.success || !result.data) {
+      logger.error(
+        {
+          aiAnalysis: {
+            discordUserId: interaction.user.id,
+            discordChannelId: interaction.channelId,
+            success: false,
+            error: result.error,
+            rawOutputLength: result.rawOutput?.length || 0,
+            retriesAttempted: result.retries || 0,
+          },
+        },
+        'Copilot CLI analysis failed for repo suggestion'
       );
 
-      const result = await generateText({
-        model: openai('gpt-4o-mini'), // Use gpt-4o-mini for testing, cheaper and faster
-        tools: mcpAvailable ? mcpTools : undefined,
-        prompt,
+      // Provide user-friendly error messages based on the error type
+      let embedDescription = 'The AI analysis failed to complete.';
+
+      if (result.error?.includes('Failed to extract JSON from CLI output')) {
+        embedDescription =
+          'The AI analysis completed but returned data in an unexpected format. This usually resolves itself on retry.';
+      } else if (result.error?.includes('GitHub')) {
+        embedDescription =
+          'GitHub Copilot CLI authentication failed. Ensure your GITHUB_TOKEN environment variable is set correctly.';
+      }
+
+      return interaction.editReply({
+        embeds: [
+          {
+            title: '❌ Analysis Failed',
+            description: embedDescription,
+            color: 0xff0000,
+            fields: [
+              {
+                name: 'Error Details',
+                value: result.error || 'Unknown error occurred',
+              },
+            ],
+          },
+        ],
       });
-
-      console.log('[AI ANALYSIS] Raw AI response:', result.text);
-      console.log(
-        '[AI ANALYSIS] Tool calls made:',
-        result.toolCalls?.length || 0
-      );
-
-      if (!result.text || result.text.trim() === '') {
-        throw new Error('AI returned empty response');
-      }
-
-      suggestion = JSON.parse(result.text);
-    } catch (error) {
-      console.error('AI analysis failed:', error);
-      // Fallback: provide a default suggestion without AI analysis
-      console.log('[AI ANALYSIS] Using fallback suggestion');
-      suggestion = {
-        repo: 'ihildy/openbot', // Default to this repo as a fallback
-        branch: 'main',
-        reasoning:
-          'Using default repository as fallback due to AI analysis failure',
-        confidence: 0.1,
-        alternatives: [],
-      };
-    } finally {
-      // Close MCP client if it was initialized
-      if (mcpClient) {
-        try {
-          await mcpClient.close();
-        } catch (error) {
-          console.warn('Failed to close MCP client:', error);
-        }
-      }
     }
 
-    // Branch information will be provided by AI using MCP tools
+    const suggestion = result.data;
+
+    logger.info(
+      {
+        aiAnalysis: {
+          discordUserId: interaction.user.id,
+          discordChannelId: interaction.channelId,
+          success: true,
+          suggestedRepo: suggestion.repo,
+          suggestedBranch: suggestion.branch,
+          confidence: suggestion.confidence,
+          alternativesCount: suggestion.alternatives.length,
+          reasoning: suggestion.reasoning,
+          retriesUsed: result.retries || 0,
+        },
+      },
+      'Copilot CLI analysis completed successfully'
+    );
 
     // Present confirmation
     const embed = new EmbedBuilder()

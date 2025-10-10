@@ -13,10 +13,14 @@ COPY package.json pnpm-lock.yaml ./
 # Install all dependencies (including dev dependencies for building)
 RUN pnpm install --frozen-lockfile
 
+# Run postinstall script to patch Copilot CLI
+RUN pnpm run postinstall
+
 # Copy source code
 COPY src/ ./src/
 COPY prisma/ ./prisma/
 COPY tsconfig.json ./
+COPY scripts/ ./scripts/
 
 # Generate Prisma client
 RUN pnpm db:generate
@@ -41,6 +45,9 @@ COPY package.json pnpm-lock.yaml ./
 
 # Copy Prisma files
 COPY prisma/ ./prisma/
+
+# Copy Copilot CLI configuration
+COPY .copilot/ ./.copilot/
 
 # Copy built application
 COPY --from=builder /app/dist ./dist
