@@ -6,26 +6,25 @@
 
 - Install Supabase CLI and Prisma dependencies
 - Create Prisma schema with tables:
-  - `JulesSession` (sessionId, discordUserId, discordChannelId, discordMessageId, prompt, sourceRepo, branch, status, createdAt, updatedAt)
+  - `JulesSession` (sessionId, discordUserId, discordChannelId, discordMessageId, prompt, sourceRepo, branch, status, createdAt, updatedAt, guildName, channelName, channelDescription, contextMessages, suggestedAlternatives)
   - `SessionActivity` (activityId, sessionId, type, content, createTime)
-  - `UserConfig` (userId, defaultRepo, defaultBranch, preferences)
 - Set up Supabase project and connection
 - Run migrations
 
 **1.2 Configuration System**
 
 - Create `src/config/bot.config.ts` for:
-  - Default repositories and branches
   - Jules API settings (base URL, timeout, retry logic)
   - AI SDK settings for GPT-4.1
   - Message context limits
   - Polling intervals for session updates
+  - GitHub API settings (rate limits, timeouts)
 - Update `.env.example` with required variables:
   - `JULES_API_KEY`
   - `DATABASE_URL` (Supabase connection)
   - `OPENAI_API_KEY` (for AI SDK)
-  - `DEFAULT_REPO`
-  - `DEFAULT_BRANCH`
+  - `GITHUB_TOKEN` - Personal access token with `repo` scope
+  - `GITHUB_USERNAME` - Bot owner's GitHub username
 
 **1.3 Dependencies Installation**
 
@@ -34,6 +33,7 @@
 - `ai` (Vercel AI SDK)
 - `openai` (for GPT-4.1 via AI SDK)
 - `axios` (for Jules API calls)
+- `@octokit/rest` (GitHub API client)
 
 **1.4 Development Scripts**
 
@@ -80,6 +80,40 @@
 - Filter and format messages for context
 - Handle attachments/embeds if needed
 
+**2.5 GitHub Activity Analysis Service**
+
+**2.5.1 GitHub API Client (`src/services/github/client.ts`)**
+
+- Authentication using Personal Access Token (with private repo access)
+- API methods:
+  - `getUserEvents(username)` - Get recent user activity (pushes, PRs, commits)
+  - `getUserRepos(username, sort: 'updated')` - Get recently updated repos
+  - `getRepoBranches(owner, repo)` - Get all branches for a repo
+  - `getBranchDetails(owner, repo, branch)` - Get branch metadata and recent commits
+  - `getRecentCommits(owner, repo, branch, limit)` - Get recent commit activity
+- Rate limiting handling
+- Private repository support
+
+**2.5.2 Context Analyzer (`src/services/context/analyzer.ts`)**
+
+- Use AI SDK with GPT-4.1 to analyze:
+  - Discord guild name, channel name, and description
+  - N previous messages from channel
+  - User's task description
+  - GitHub activity data (recent repos, branches, commits)
+  - Branch purposes (inferred from commit messages and branch names)
+- Generate structured suggestion with confidence score
+- Return top 3 repo/branch combinations with reasoning
+
+**2.5.3 Suggestion Formatter (`src/services/context/formatter.ts`)**
+
+- Format GPT-4.1 suggestions into Discord embed
+- Include:
+  - Primary suggestion with confidence reasoning
+  - Alternative suggestions (if confidence < 90%)
+  - Branch activity summary (last commit, age, commit count)
+  - Why this was chosen based on context
+
 ### **Phase 3: Session Management**
 
 **3.1 Session Monitor (`src/services/jules/monitor.ts`)**
@@ -106,22 +140,41 @@
 **4.1 `/new` Command (`src/interactions/slashCommands/new.ts`)**
 
 - Parameters:
-  - `task` (required, string) - Base task description
-  - `context_messages` (optional, integer, default: 10) - How many messages to include
-  - `repo` (optional, string) - Override default repo
-  - `branch` (optional, string, default: "main") - Starting branch
-  - `auto_approve` (optional, boolean, default: true) - Auto-approve plans
+  - `task` (required, string) - Task description
+  - `context_messages` (optional, integer, default: 20) - Messages to include for context
+  - `auto_approve` (optional, boolean, default: true) - Auto-approve Jules plans
   - `auto_pr` (optional, boolean, default: true) - Auto-create PR
 - Execution flow:
-  1. Defer reply (this will take time)
-  2. Validate user permissions (owner only for self-hosted)
-  3. Fetch context messages from channel
-  4. Call prompt builder with task + context
-  5. Validate repo exists in Jules sources
-  6. Create Jules session
-  7. Store in database
-  8. Reply with session started embed
-  9. Return session tracking message
+  1. Defer reply (processing will take time)
+  2. Validate user permissions (owner only)
+  3. Gather context data:
+     - Guild name, channel name, description
+     - Fetch N previous messages from channel
+     - User's task description
+  4. Fetch GitHub activity:
+     - Get user's recently updated repos (last 30 days)
+     - For each active repo, get branch list
+     - For each branch, get recent commit activity
+     - Compile activity summary
+  5. AI Analysis:
+     - Send all context to GPT-4.1 with specialized prompt
+     - Request structured suggestion (repo, branch, reasoning, confidence, alternatives)
+  6. Present confirmation:
+     - Create rich embed showing:
+       - Suggested repo/branch with reasoning
+       - Branch activity (last commit, age, commits)
+       - Alternative suggestions (if any)
+     - Add interactive components:
+       - ✅ **Approve** button
+       - ❌ **Deny** button
+       - 🔄 **Suggest Alternative** button (opens modal for custom input)
+     - Store interaction in memory/DB for handling response
+  7. Wait for user response (timeout: 5 minutes)
+  8. On approval:
+     - Validate repo exists in Jules sources
+     - Create Jules session with selected repo/branch
+     - Store in database with full context
+     - Reply with session started embed
 
 **4.2 `/sessions` Command (`src/interactions/slashCommands/sessions.ts`)**
 
@@ -144,13 +197,36 @@
 
 ### **Phase 5: Interactive Components**
 
-**5.1 Plan Approval Buttons**
+**5.1 Repo/Branch Confirmation Handlers (`src/interactions/repoConfirmation.ts`)**
+
+- **Approve button:**
+  - Proceed with suggested repo/branch
+  - Create Jules session
+  - Update message to show "Creating session..."
+
+- **Deny button:**
+  - Cancel operation
+  - Update message to show "Cancelled"
+  - Delete interaction after 10 seconds
+
+- **Suggest Alternative button:**
+  - Open modal with fields:
+    - Repository (string input, pre-filled with top suggestion)
+    - Branch (string input, pre-filled with top suggestion)
+    - Reason (optional, string input)
+  - On submission:
+    - Validate repo exists in Jules sources
+    - Validate branch exists
+    - Create session with custom inputs
+    - Store custom choice for future learning (optional)
+
+**5.2 Plan Approval Buttons**
 
 - Create button components for plan approval
 - Handler in `src/interactions/button.ts` or separate file
 - Call Jules approvePlan API
 
-**5.2 Session Action Buttons**
+**5.3 Session Action Buttons**
 
 - View in Jules Web UI
 - Cancel session
@@ -187,6 +263,12 @@
 - Validate session IDs
 - Validate message counts
 
+**7.4 AI Prompt Templates (`src/prompts/repoAnalysis.ts`)**
+
+- Context Analysis Prompt for GPT-4.1
+- Template system for consistent prompt structure
+- Specialized prompts for repo/branch analysis
+
 ### **Phase 8: Error Handling & Logging**
 
 **8.1 Enhanced Logging**
@@ -204,32 +286,40 @@
 
 ### **Testing & Quality Assurance**
 
-1. Test Jules API integration independently
-2. Test prompt building with various contexts
-3. Test Discord message fetching edge cases
-4. Test session lifecycle (create → monitor → complete)
-5. Test error scenarios (API failures, invalid repos, etc.)
-6. Build and lint checks
+1. Test GitHub API integration independently
+2. Test GPT-4.1 context analysis with various scenarios
+3. Test Jules API integration independently
+4. Test prompt building with various contexts
+5. Test Discord message fetching edge cases
+6. Test interactive confirmation flow (approve/deny/alternative)
+7. Test session lifecycle (create → monitor → complete)
+8. Test error scenarios (API failures, invalid repos, timeouts, etc.)
+9. Build and lint checks
 
 ### **Important Notes**
 
+- **Zero configuration needed** - No default repos, fully context-aware
+- **GitHub token required** - Must have `repo` scope for private access
+- **GPT-4.1 powered** - Intelligent matching based on full context
+- **User control** - Always confirm before creating sessions
+- **Learning potential** - Track user overrides to improve suggestions (future enhancement)
+- **Timeout handling** - 5-minute window for confirmation, then cancel
 - **No web API needed** - Jules API is RESTful, no webhooks required, polling-based
 - **Self-hosted focus** - Owner-only commands, single user design
-- **Config-first** - Use `bot.config.ts` for easy self-hoster configuration
 - **Database required** - Need to track session → Discord channel mapping for updates
 - **AI SDK integration** - GPT-4.1 for intelligent prompt crafting from context
 - **Session monitoring** - Critical cron job to poll Jules and post updates to Discord
 
 ### **Implementation Order**
 
-1. Infrastructure (DB, config, dependencies)
-2. Jules API client
-3. Basic `/new` command (without AI prompt building)
-4. Session monitoring cron
-5. Activity formatting and Discord updates
-6. AI SDK prompt builder integration
-7. Additional commands (sessions, status, message)
-8. Interactive components (buttons)
-9. Polish, error handling, logging
+1. Infrastructure (DB schema changes, dependencies)
+2. GitHub API client implementation
+3. Context analyzer with GPT-4.1
+4. Basic `/new` command with context gathering
+5. AI-powered suggestion system
+6. Interactive confirmation UI (buttons + modal)
+7. Jules session creation after confirmation
+8. Session monitoring cron (unchanged)
+9. Additional commands and polish
 
-This plan creates a complete system where users can trigger coding tasks from Discord, have AI optimize the prompt with conversation context, monitor progress automatically, and get notified of completion/PRs - all through a self-hosted Discord bot.
+This plan creates a complete system where users can trigger coding tasks from Discord, have AI intelligently suggest the most appropriate repository and branch based on full context analysis, confirm selections interactively, monitor progress automatically, and get notified of completion/PRs - all through a self-hosted Discord bot with zero configuration required.

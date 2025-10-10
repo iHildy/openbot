@@ -27,6 +27,11 @@ This project is a Discord bot built with `discord.js` for interacting with ai co
 4.  Define access level of the command (admin, user, role, etc.)
 5.  Ensure the command is properly registered with Discord's API by running the deployment script.
 
+## General Instructions
+- Don't create documentation files unless specified by the user.
+- When installing dependencies, use `pnpm install` with the `@latest` tag on each dependency.
+- Prefer using `pnpm` over `npm`, this includes prefering `pnpx` over `npx`.
+
 **For handling a new bot event:**
 1.  Use or create new files in the `/events` directory in conjunction with `discord.js` to create the event handler and interface.
 2.  Implement the handler using `client.on(Events.YourEventName, ...)`.

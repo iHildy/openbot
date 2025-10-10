@@ -8,9 +8,12 @@
   "scripts": {
     "start": "node .",
     "build": "tsc",
-    "build watch": "tsc -w",
+    "build:watch": "tsc -w",
     "lint": "eslint src/",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio"
   },
   "repository": {
     "type": "git",
@@ -34,13 +37,17 @@
     "eslint-plugin-prettier": "^5.5.4",
     "globals": "^16.4.0",
     "prettier": "3.6.2",
+    "supabase": "^2.48.3",
     "typescript": "^5.9.3"
   },
   "dependencies": {
     "@discordjs/builders": "^1.12.2",
+    "@prisma/client": "^6.17.0",
+    "@supabase/supabase-js": "^2.75.0",
     "chalk": "^5.6.2",
     "discord.js": "^14.23.2",
     "dotenv": "^17.2.3",
-    "node-cron": "^4.2.1"
+    "node-cron": "^4.2.1",
+    "prisma": "^6.17.0"
   }
 }
