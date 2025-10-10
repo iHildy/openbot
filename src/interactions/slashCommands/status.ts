@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 import { SlashCommandBuilder } from '@discordjs/builders';
 import { JulesClient, Activity } from '../../services/jules/client.js';
+import { createApiErrorEmbed } from '../../utils/embeds.js';
 
 const julesClient = new JulesClient();
 
@@ -132,10 +133,10 @@ export default {
       );
 
       await interaction.editReply({ embeds, components: [row] });
-    } catch (error) {
-      await interaction.editReply(
-        `Failed to fetch session status: ${(error as Error).message}`
-      );
+    } catch {
+      await interaction.editReply({
+        embeds: [createApiErrorEmbed('Jules', 'fetch session status')],
+      });
     }
   },
 };

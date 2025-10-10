@@ -1,9 +1,13 @@
-import { EmbedBuilder, SlashCommandBuilder } from '@discordjs/builders';
+import { SlashCommandBuilder } from '@discordjs/builders';
 import chalk from 'chalk';
 import { ChatInputCommandInteraction, Client } from 'discord.js';
 
 import registerApplicationCommands from '@/handlers/application.js';
 import loadInteractions from '@/handlers/interactions.js';
+import {
+  createPermissionErrorEmbed,
+  createCompletionEmbed,
+} from '../../utils/embeds.js';
 
 const commandID = 'reload';
 export default {
@@ -15,9 +19,10 @@ export default {
     .setDescription('Reloads all interactions'),
   async execute(client: Client, interaction: ChatInputCommandInteraction) {
     if (interaction.user.id !== process.env.BOT_OWNER)
-      return interaction.reply(
-        'You do not have the permission to use this command!'
-      );
+      return interaction.reply({
+        embeds: [createPermissionErrorEmbed('reload the bot')],
+        ephemeral: true,
+      });
 
     console.log(chalk.red('[RELOAD] ') + chalk.yellow('Reloading...'));
 
@@ -26,8 +31,13 @@ export default {
     await loadInteractions('./dist/interactions', client);
     await registerApplicationCommands(client);
 
-    const embed = new EmbedBuilder();
-    embed.setTitle('Successfully reloaded!');
-    await interaction.reply({ embeds: [embed] });
+    await interaction.reply({
+      embeds: [
+        createCompletionEmbed(
+          'Reload Complete',
+          'All interactions have been successfully reloaded.'
+        ),
+      ],
+    });
   },
 };

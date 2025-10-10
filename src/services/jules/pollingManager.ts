@@ -2,6 +2,8 @@ import { Client } from 'discord.js';
 import { LongPollMonitor } from './longPollMonitor.js';
 import { getActiveSessions } from '../database/prisma.js';
 import { botConfig } from '../../config/bot.config.js';
+import { logger } from '../../utils/logger.js';
+import { logError } from '../../utils/errorHandler.js';
 
 export class PollingManager {
   private client: Client;
@@ -16,15 +18,18 @@ export class PollingManager {
     sessionId: string,
     discordChannelId: string
   ): Promise<void> {
+    logger.info({ sessionId }, 'Attempting to start polling for session');
+
     if (this.activePollers.size >= this.maxConcurrentPolls) {
-      console.warn(
-        `Max concurrent polls reached (${this.maxConcurrentPolls}), cannot start polling for session ${sessionId}`
+      logger.warn(
+        { sessionId, maxConcurrentPolls: this.maxConcurrentPolls },
+        'Max concurrent polls reached, cannot start polling'
       );
       return;
     }
 
     if (this.activePollers.has(sessionId)) {
-      console.warn(`Polling already active for session ${sessionId}`);
+      logger.warn({ sessionId }, 'Polling already active for session');
       return;
     }
 
@@ -37,39 +42,67 @@ export class PollingManager {
 
     try {
       await monitor.start();
-      console.log(`Started polling for session ${sessionId}`);
+      logger.info(
+        { sessionId },
+        'Polling started successfully, connection active'
+      );
     } catch (error) {
-      console.error(`Failed to start polling for session ${sessionId}:`, error);
+      await logError(
+        error instanceof Error ? error : new Error(String(error)),
+        undefined,
+        sessionId,
+        this.client
+      );
       this.activePollers.delete(sessionId);
     }
   }
 
   async stopPolling(sessionId: string): Promise<void> {
+    logger.info({ sessionId }, 'Stopping polling, disconnecting connection');
     const monitor = this.activePollers.get(sessionId);
     if (monitor) {
       await monitor.stop();
       this.activePollers.delete(sessionId);
-      console.log(`Stopped polling for session ${sessionId}`);
+      logger.info(
+        { sessionId },
+        'Polling stopped successfully, connection disconnected'
+      );
+    } else {
+      logger.warn({ sessionId }, 'No active poller found to stop');
     }
   }
 
   async resumeActiveSessions(): Promise<void> {
+    logger.info('Resuming polling for active sessions');
     try {
       const activeSessions = await getActiveSessions();
+      logger.info(
+        { sessionCount: activeSessions.length },
+        'Found active sessions to resume'
+      );
+
       for (const session of activeSessions) {
         if (this.activePollers.size >= this.maxConcurrentPolls) {
-          console.warn(
-            `Max concurrent polls reached, skipping session ${session.sessionId}`
+          logger.warn(
+            {
+              sessionId: session.sessionId,
+              maxConcurrentPolls: this.maxConcurrentPolls,
+            },
+            'Max concurrent polls reached, skipping session'
           );
           continue;
         }
         await this.startPolling(session.sessionId, session.discordChannelId);
       }
-      console.log(
-        `Resumed polling for ${this.activePollers.size} active sessions`
+      logger.info(
+        { activePollers: this.activePollers.size },
+        'Resumed polling for active sessions'
       );
     } catch (error) {
-      console.error('Failed to resume active sessions:', error);
+      logger.error(
+        { error: error instanceof Error ? error.message : 'Unknown error' },
+        'Failed to resume active sessions'
+      );
     }
   }
 
@@ -82,10 +115,15 @@ export class PollingManager {
   }
 
   async shutdown(): Promise<void> {
-    for (const [, monitor] of this.activePollers) {
+    logger.info(
+      { activePollers: this.activePollers.size },
+      'Shutting down polling manager'
+    );
+    for (const [sessionId, monitor] of this.activePollers) {
+      logger.info({ sessionId }, 'Stopping poller during shutdown');
       await monitor.stop();
     }
     this.activePollers.clear();
-    console.log('Polling manager shutdown complete');
+    logger.info('Polling manager shutdown complete');
   }
 }

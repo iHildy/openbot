@@ -3,6 +3,10 @@ import { JulesClient } from '../services/jules/client.js';
 import { GitHubClient } from '../services/github/client.js';
 import { createSession } from '../services/database/prisma.js';
 import { pendingConfirmations } from '../services/pendingConfirmations.js';
+import {
+  createNotFoundErrorEmbed,
+  createApiErrorEmbed,
+} from '../utils/embeds.js';
 
 export default {
   id: 'suggest_alternative',
@@ -18,8 +22,11 @@ export default {
     const data = pendingConfirmations.get(interaction.message!.id);
     if (!data)
       return interaction.editReply({
-        content: 'Session expired.',
-        embeds: [],
+        embeds: [
+          createNotFoundErrorEmbed(
+            'pending session data (session may have expired)'
+          ),
+        ],
         components: [],
       });
 
@@ -39,8 +46,7 @@ export default {
     const source = sources.find((s) => s.id === `github/${repo}`);
     if (!source) {
       return interaction.editReply({
-        content: 'Repo not found in Jules sources.',
-        embeds: [],
+        embeds: [createNotFoundErrorEmbed('repository in Jules sources')],
         components: [],
       });
     }
@@ -52,15 +58,13 @@ export default {
       const branches = await githubClient.getRepoBranches(owner, repoName);
       if (!branches.find((b) => b.name === branch)) {
         return interaction.editReply({
-          content: 'Branch not found.',
-          embeds: [],
+          embeds: [createNotFoundErrorEmbed('branch in the repository')],
           components: [],
         });
       }
     } catch {
       return interaction.editReply({
-        content: 'Failed to validate branch.',
-        embeds: [],
+        embeds: [createApiErrorEmbed('GitHub', 'validate the branch')],
         components: [],
       });
     }
@@ -96,8 +100,7 @@ export default {
       await interaction.editReply({ embeds: [sessionEmbed], components: [] });
     } catch {
       await interaction.editReply({
-        content: 'Failed to create session.',
-        embeds: [],
+        embeds: [createApiErrorEmbed('Jules', 'create the session')],
         components: [],
       });
     }

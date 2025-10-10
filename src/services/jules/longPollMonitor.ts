@@ -1,4 +1,4 @@
-import { Client, TextChannel } from 'discord.js';
+import { Client, TextChannel, EmbedBuilder } from 'discord.js';
 import { JulesClient, Activity } from './client.js';
 import { ActivityFormatter } from './formatters.js';
 import {
@@ -6,6 +6,7 @@ import {
   storeActivity,
   updatePollingState,
 } from '../database/prisma.js';
+import { logger } from '../../utils/logger.js';
 
 interface PollingState {
   lastActivityId: string | null;
@@ -13,6 +14,7 @@ interface PollingState {
   pollInterval: number;
   consecutiveErrors: number;
   isActive: boolean;
+  hasDegraded: boolean;
 }
 
 export class LongPollMonitor {
@@ -25,6 +27,7 @@ export class LongPollMonitor {
   private pollTimer?: NodeJS.Timeout;
   private readonly minInterval = 2000; // 2 seconds
   private readonly maxInterval = 15000; // 15 seconds
+  private readonly maxBackoff = 300000; // 5 minutes
   private readonly maxRetries = 5;
   private readonly backoffMultiplier = 2;
 
@@ -40,42 +43,93 @@ export class LongPollMonitor {
       pollInterval: this.minInterval,
       consecutiveErrors: 0,
       isActive: false,
+      hasDegraded: false,
     };
   }
 
   async start(): Promise<void> {
-    if (this.state.isActive) return;
+    if (this.state.isActive) {
+      logger.warn(
+        { sessionId: this.sessionId },
+        'Attempted to start already active monitor'
+      );
+      return;
+    }
+    logger.info({ sessionId: this.sessionId }, 'Starting long poll monitor');
     this.state.isActive = true;
     await updatePollingState(this.sessionId, true, new Date(), 0);
+    logger.info(
+      { sessionId: this.sessionId },
+      'Polling state updated to active'
+    );
     this.poll();
   }
 
   async stop(): Promise<void> {
+    logger.info({ sessionId: this.sessionId }, 'Stopping long poll monitor');
     this.state.isActive = false;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);
       this.pollTimer = undefined;
     }
     await updatePollingState(this.sessionId, false);
+    logger.info(
+      { sessionId: this.sessionId },
+      'Polling state updated to inactive'
+    );
   }
 
   private async poll(): Promise<void> {
     if (!this.state.isActive) return;
 
+    logger.info(
+      { sessionId: this.sessionId },
+      'Attempting to establish connection for polling'
+    );
     try {
       const activities = await this.julesClient.listActivities(this.sessionId);
+      logger.info(
+        { sessionId: this.sessionId },
+        'Connection established successfully, retrieved activities'
+      );
       const newActivities = this.filterNewActivities(activities);
 
       if (newActivities.length > 0) {
+        logger.info(
+          { sessionId: this.sessionId, newActivities: newActivities.length },
+          'Processing new activities'
+        );
         await this.processActivities(newActivities);
         this.resetPollingInterval();
       } else {
         this.increasePollingInterval();
       }
 
+      if (this.state.consecutiveErrors > 0) {
+        logger.info(
+          {
+            sessionId: this.sessionId,
+            attempts: this.state.consecutiveErrors,
+          },
+          'Connection recovered after consecutive failures'
+        );
+      }
       this.state.consecutiveErrors = 0;
     } catch (error) {
-      console.error(`Error polling session ${this.sessionId}:`, error);
+      const isTimeout =
+        (error as { code?: string }).code === 'ECONNABORTED' ||
+        (error instanceof Error && error.message.includes('timeout'));
+      logger.error(
+        {
+          sessionId: this.sessionId,
+          error: error instanceof Error ? error.message : 'Unknown error',
+          isTimeout,
+          attempt: this.state.consecutiveErrors + 1,
+        },
+        isTimeout
+          ? 'Connection timeout occurred'
+          : 'Connection lost/disconnected'
+      );
       await this.handleError();
     }
 
@@ -114,12 +168,34 @@ export class LongPollMonitor {
 
   private async processActivities(activities: Activity[]): Promise<void> {
     const channel = await this.getChannel();
-    if (!channel) return;
+    if (!channel) {
+      logger.warn(
+        { sessionId: this.sessionId },
+        'Failed to get channel for activity notifications'
+      );
+      return;
+    }
 
     for (const activity of activities) {
+      logger.info(
+        {
+          sessionId: this.sessionId,
+          activityId: activity.id,
+          type: activity.originator,
+          hasSessionCompleted: !!activity.sessionCompleted,
+          hasSessionFailed: !!activity.sessionFailed,
+        },
+        'Processing activity'
+      );
+
       await this.storeActivity(activity);
 
       if (activity.sessionCompleted || activity.sessionFailed) {
+        const status = activity.sessionCompleted ? 'completed' : 'failed';
+        logger.info(
+          { sessionId: this.sessionId, status },
+          'Session end detected'
+        );
         await this.handleSessionEnd(activity, channel);
         return;
       }
@@ -145,6 +221,10 @@ export class LongPollMonitor {
     channel: TextChannel
   ): Promise<void> {
     const status = activity.sessionCompleted ? 'completed' : 'failed';
+    logger.info(
+      { sessionId: this.sessionId, status },
+      'Updating session status to completed/failed'
+    );
     await updateSessionStatus(this.sessionId, status);
 
     const formatted = this.formatter.formatActivity(activity, this.sessionId);
@@ -154,6 +234,10 @@ export class LongPollMonitor {
       files: formatted.files,
     });
 
+    logger.info(
+      { sessionId: this.sessionId },
+      'Session completed, stopping monitor'
+    );
     await this.stop();
   }
 
@@ -190,6 +274,23 @@ export class LongPollMonitor {
 
   private async handleError(): Promise<void> {
     this.state.consecutiveErrors++;
+    logger.warn(
+      {
+        sessionId: this.sessionId,
+        consecutiveErrors: this.state.consecutiveErrors,
+        maxRetries: this.maxRetries,
+      },
+      'Polling error occurred'
+    );
+
+    if (
+      this.state.consecutiveErrors >= this.maxRetries &&
+      !this.state.hasDegraded
+    ) {
+      await this.degradePolling();
+      return;
+    }
+
     await updatePollingState(
       this.sessionId,
       true,
@@ -197,17 +298,50 @@ export class LongPollMonitor {
       this.state.consecutiveErrors
     );
 
-    if (this.state.consecutiveErrors >= this.maxRetries) {
-      console.error(
-        `Max retries reached for session ${this.sessionId}, stopping monitor`
-      );
-      await this.stop();
-      return;
-    }
-
     const backoffDelay =
       Math.pow(this.backoffMultiplier, this.state.consecutiveErrors - 1) * 1000;
-    this.state.pollInterval = Math.min(backoffDelay, this.maxInterval);
+    this.state.pollInterval = Math.min(backoffDelay, this.maxBackoff);
+    logger.info(
+      {
+        sessionId: this.sessionId,
+        attempt: this.state.consecutiveErrors,
+        newInterval: this.state.pollInterval,
+      },
+      'Scheduling reconnection attempt with backoff'
+    );
+  }
+
+  private async degradePolling(): Promise<void> {
+    this.state.hasDegraded = true;
+    logger.error(
+      {
+        sessionId: this.sessionId,
+        consecutiveErrors: this.state.consecutiveErrors,
+      },
+      'Polling degradation: session paused due to extended failures'
+    );
+
+    await updateSessionStatus(this.sessionId, 'paused');
+    await updatePollingState(
+      this.sessionId,
+      false,
+      new Date(),
+      this.state.consecutiveErrors
+    );
+
+    const channel = await this.getChannel();
+    if (channel) {
+      const embed = new EmbedBuilder()
+        .setTitle('Session Paused')
+        .setDescription(
+          'The session has been temporarily paused due to connection issues. It will be automatically resumed when possible.'
+        )
+        .setColor(0xffa500) // Orange
+        .setTimestamp();
+      await channel.send({ embeds: [embed] });
+    }
+
+    await this.stop();
   }
 
   private async getChannel(): Promise<TextChannel | null> {

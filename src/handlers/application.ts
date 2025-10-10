@@ -1,11 +1,11 @@
 import chalk from 'chalk';
 import { Client, REST, Routes } from 'discord.js';
 
-const rest = new REST({ version: '10' }).setToken(process.env.BOT_TOKEN!);
-
 async function registerApplicationCommands(client: Client) {
   try {
     if (!client.user) throw new Error('User not available in the client.');
+
+    const rest = new REST({ version: '10' }).setToken(process.env.BOT_TOKEN!);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const commands = new Map<string, any>();

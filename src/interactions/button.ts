@@ -7,6 +7,8 @@ import {
   ActionRowBuilder,
 } from 'discord.js';
 import { JulesClient, Activity } from '../services/jules/client.js';
+import { createApiErrorEmbed } from '../utils/embeds.js';
+import { logError } from '../utils/errorHandler.js';
 
 const julesClient = new JulesClient();
 
@@ -72,10 +74,14 @@ export default {
 
         await interaction.editReply({ embeds: [embed], components: [] });
       } catch (error) {
-        console.error('Error approving plan:', error);
+        await logError(
+          error instanceof Error ? error : new Error(String(error)),
+          undefined,
+          undefined,
+          interaction.client
+        );
         await interaction.editReply({
-          content: 'Failed to approve the plan. Please try again.',
-          embeds: [],
+          embeds: [createApiErrorEmbed('Jules', 'approve the plan')],
           components: [],
         });
       }
@@ -99,10 +105,14 @@ export default {
           components: [],
         });
       } catch (error) {
-        console.error('Error fetching session for view:', error);
+        await logError(
+          error instanceof Error ? error : new Error(String(error)),
+          undefined,
+          undefined,
+          interaction.client
+        );
         await interaction.editReply({
-          content: 'Failed to fetch session details.',
-          embeds: [],
+          embeds: [createApiErrorEmbed('Jules', 'fetch session details')],
           components: [],
         });
       }
@@ -118,10 +128,16 @@ export default {
           components: [],
         });
       } catch (error) {
-        console.error('Error cancelling session polling:', error);
+        await logError(
+          error instanceof Error ? error : new Error(String(error)),
+          undefined,
+          undefined,
+          interaction.client
+        );
         await interaction.editReply({
-          content: 'Failed to cancel session polling.',
-          embeds: [],
+          embeds: [
+            createApiErrorEmbed('polling service', 'cancel session polling'),
+          ],
           components: [],
         });
       }
@@ -194,15 +210,24 @@ export default {
 
         await interaction.editReply({ embeds, components: [row] });
       } catch (error) {
-        console.error('Error refreshing session:', error);
+        await logError(
+          error instanceof Error ? error : new Error(String(error)),
+          undefined,
+          undefined,
+          interaction.client
+        );
         await interaction.editReply({
-          content: 'Failed to refresh session status.',
-          embeds: [],
+          embeds: [createApiErrorEmbed('Jules', 'refresh session status')],
           components: [],
         });
       }
     } else {
-      await interaction.reply('Unknown button interaction.');
+      await interaction.reply({
+        embeds: [
+          createApiErrorEmbed('button handler', 'process the interaction'),
+        ],
+        ephemeral: true,
+      });
     }
   },
 };

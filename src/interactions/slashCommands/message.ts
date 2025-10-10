@@ -6,6 +6,7 @@ import {
 import { SlashCommandBuilder } from '@discordjs/builders';
 import { JulesClient } from '../../services/jules/client.js';
 import { prisma } from '../../services/database/prisma.js';
+import { createApiErrorEmbed } from '../../utils/embeds.js';
 
 const julesClient = new JulesClient();
 
@@ -71,7 +72,9 @@ export default {
       await julesClient.sendMessage(sessionId, message);
       await interaction.editReply('Message sent successfully.');
     } catch {
-      await interaction.editReply('Failed to send message.');
+      await interaction.editReply({
+        embeds: [createApiErrorEmbed('Jules', 'send the message')],
+      });
     }
   },
 };

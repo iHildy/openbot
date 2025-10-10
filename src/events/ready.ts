@@ -1,10 +1,10 @@
-import { Client } from 'discord.js';
 import chalk from 'chalk';
+import { Client } from 'discord.js';
 import { readFileSync } from 'fs';
 const version = JSON.parse(readFileSync('./package.json', 'utf8')).version;
 
 export default {
-  event: 'ready',
+  event: 'clientReady',
   async execute(client: Client) {
     try {
       if (!client.user)
@@ -14,6 +14,9 @@ export default {
           `[LOGIN] logged in as ${client.user.tag} -> Version ${version}`
         )
       );
+
+      // Set static activity for coding bot
+      client.user.setActivity('coding agents', { type: 3 }); // Watching type
     } catch (error) {
       return console.log(error);
     }

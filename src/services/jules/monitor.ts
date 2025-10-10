@@ -6,6 +6,7 @@ import {
   storeActivity,
 } from '../database/prisma.js';
 import { ActivityFormatter } from './formatters.js';
+import { logger } from '../../utils/logger.js';
 
 const julesClient = new JulesClient();
 const formatter = new ActivityFormatter();
@@ -20,6 +21,11 @@ export async function monitorSessions(client: Client) {
       },
     });
 
+    logger.info(
+      { sessionCount: activeSessions.length },
+      'Monitoring active sessions'
+    );
+
     for (const session of activeSessions) {
       try {
         const julesSession = await julesClient.getSession(session.sessionId);
@@ -28,6 +34,10 @@ export async function monitorSessions(client: Client) {
           julesSession.state === 'COMPLETED' ||
           julesSession.state === 'FAILED'
         ) {
+          logger.info(
+            { sessionId: session.sessionId, state: julesSession.state },
+            'Session completed or failed'
+          );
           await updateSessionStatus(
             session.sessionId,
             julesSession.state.toLowerCase()
@@ -59,6 +69,14 @@ export async function monitorSessions(client: Client) {
           });
 
           if (!existing) {
+            logger.info(
+              {
+                sessionId: session.sessionId,
+                activityId: activity.id,
+                type: activity.originator,
+              },
+              'Storing new activity'
+            );
             await storeActivity(
               session.sessionId,
               activity.originator,
@@ -83,10 +101,19 @@ export async function monitorSessions(client: Client) {
           }
         }
       } catch (error) {
-        console.error(`Error monitoring session ${session.sessionId}:`, error);
+        logger.error(
+          {
+            sessionId: session.sessionId,
+            error: error instanceof Error ? error.message : 'Unknown error',
+          },
+          'Error monitoring session'
+        );
       }
     }
   } catch (error) {
-    console.error('Error in monitorSessions:', error);
+    logger.error(
+      { error: error instanceof Error ? error.message : 'Unknown error' },
+      'Error in monitorSessions'
+    );
   }
 }

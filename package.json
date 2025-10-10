@@ -14,7 +14,17 @@
     "format": "prettier --write .",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "docker:build": "docker-compose build",
+    "docker:up": "docker-compose up -d",
+    "docker:stop": "docker-compose stop",
+    "docker:down": "docker-compose down",
+    "docker:destroy": "docker-compose down -v --remove-orphans",
+    "docker:logs": "docker-compose logs -f",
+    "docker:restart": "docker-compose restart",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:studio": "supabase studio"
   },
   "repository": {
     "type": "git",
@@ -49,7 +59,7 @@
     "@octokit/plugin-throttling": "^11.0.2",
     "@octokit/rest": "^22.0.0",
     "@prisma/client": "^6.17.0",
-    "@supabase/supabase-js": "^2.75.0",
+    "@types/opossum": "^8.1.9",
     "ai": "^5.0.65",
     "axios": "^1.12.2",
     "chalk": "^5.6.2",
@@ -57,7 +67,10 @@
     "dotenv": "^17.2.3",
     "node-cron": "^4.2.1",
     "openai": "^6.3.0",
+    "opossum": "^9.0.0",
+    "pino": "^10.0.0",
     "prisma": "^6.17.0",
+    "uuid": "^13.0.0",
     "zod": "^4.1.12"
   }
 }

@@ -1,5 +1,9 @@
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import CircuitBreaker from 'opossum';
+import { v4 as uuidv4 } from 'uuid';
 import { botConfig } from '../../config/bot.config.js';
+import { logError } from '../../utils/errorHandler.js';
+import { logger } from '../../utils/logger.js';
 
 interface Source {
   name: string;
@@ -117,6 +121,7 @@ class JulesApiError extends Error {
 
 export class JulesClient {
   private axios: AxiosInstance;
+  private circuitBreaker: CircuitBreaker;
 
   constructor() {
     this.axios = axios.create({
@@ -138,34 +143,95 @@ export class JulesClient {
         throw new JulesApiError(error.response?.status || 500, error.message);
       }
     );
+
+    const circuitOptions = {
+      timeout: botConfig.jules.timeout,
+      errorThresholdPercentage: 100,
+      volumeThreshold: 5,
+      rollingCountTimeout: 10 * 60 * 1000,
+      resetTimeout: 5 * 60 * 1000,
+    };
+    this.circuitBreaker = new CircuitBreaker(
+      async (fn: () => Promise<unknown>) => await fn(),
+      circuitOptions
+    );
+    this.circuitBreaker.on('open', () =>
+      logger.info('Jules API circuit breaker opened')
+    );
+    this.circuitBreaker.on('close', () =>
+      logger.info('Jules API circuit breaker closed')
+    );
+    this.circuitBreaker.on('halfOpen', () =>
+      logger.info('Jules API circuit breaker half-open')
+    );
   }
 
   private async delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  private isRetryableError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const err = error as { response?: { status?: number } };
+    // Network errors (no response)
+    if (!err.response) return true;
+    // 5xx server errors
+    if (err.response.status && err.response.status >= 500) return true;
+    return false;
+  }
+
   private async retryRequest<T>(
-    request: () => Promise<AxiosResponse<T>>
+    request: () => Promise<AxiosResponse<T>>,
+    correlationId: string,
+    method: string,
+    url: string,
+    params?: Record<string, unknown>
   ): Promise<T> {
+    const startTime = Date.now();
+    logger.info({ correlationId, method, url, params }, 'API call started');
+    const maxRetries = 3;
+    const baseDelay = botConfig.jules.retryDelay;
     let lastError: Error;
-    for (let i = 0; i <= botConfig.jules.retries; i++) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const response = await request();
+        const duration = Date.now() - startTime;
+        logger.info(
+          { correlationId, method, url, status: response.status, duration },
+          'API call succeeded'
+        );
         return response.data;
       } catch (error) {
         lastError = error as Error;
-        if (i < botConfig.jules.retries) {
-          await this.delay(botConfig.jules.retryDelay * (i + 1));
+        if (!this.isRetryableError(error)) {
+          await logError(lastError, correlationId);
+          throw lastError;
+        }
+        if (attempt < maxRetries) {
+          const delayMs = baseDelay * Math.pow(2, attempt);
+          logger.info(
+            { correlationId, attempt: attempt + 1, error: lastError.message },
+            'Retrying API call'
+          );
+          await this.delay(delayMs);
         }
       }
     }
+    await logError(lastError!, correlationId);
     throw lastError!;
   }
 
   async listSources(): Promise<Source[]> {
-    return this.retryRequest(() => this.axios.get('/sources')).then(
-      (data: { sources: Source[] }) => data.sources
+    const correlationId = uuidv4();
+    const data = await this.circuitBreaker.fire(() =>
+      this.retryRequest(
+        () => this.axios.get('/sources'),
+        correlationId,
+        'GET',
+        '/sources'
+      )
     );
+    return (data as { sources: Source[] }).sources;
   }
 
   async createSession(
@@ -174,6 +240,7 @@ export class JulesClient {
     branch: string,
     options: CreateSessionOptions = {}
   ): Promise<Session> {
+    const correlationId = uuidv4();
     const body = {
       prompt,
       sourceContext: {
@@ -184,30 +251,69 @@ export class JulesClient {
       },
       ...options,
     };
-    return this.retryRequest(() => this.axios.post('/sessions', body));
+    const session = await this.circuitBreaker.fire(() =>
+      this.retryRequest(
+        () => this.axios.post('/sessions', body),
+        correlationId,
+        'POST',
+        '/sessions',
+        body
+      )
+    );
+    return session as Session;
   }
 
   async getSession(sessionId: string): Promise<Session> {
-    return this.retryRequest(() => this.axios.get(`/sessions/${sessionId}`));
+    const correlationId = uuidv4();
+    const session = await this.circuitBreaker.fire(() =>
+      this.retryRequest(
+        () => this.axios.get(`/sessions/${sessionId}`),
+        correlationId,
+        'GET',
+        `/sessions/${sessionId}`
+      )
+    );
+    return session as Session;
   }
 
   async listActivities(sessionId: string): Promise<Activity[]> {
-    return this.retryRequest(() =>
-      this.axios.get(`/sessions/${sessionId}/activities`)
-    ).then((data: { activities: Activity[] }) => data.activities);
+    const correlationId = uuidv4();
+    const data = await this.circuitBreaker.fire(() =>
+      this.retryRequest(
+        () => this.axios.get(`/sessions/${sessionId}/activities`),
+        correlationId,
+        'GET',
+        `/sessions/${sessionId}/activities`
+      )
+    );
+    return (data as { activities: Activity[] }).activities;
   }
 
   async sendMessage(sessionId: string, message: string): Promise<void> {
-    await this.retryRequest(() =>
-      this.axios.post(`/sessions/${sessionId}:sendMessage`, {
-        prompt: message,
-      })
+    const correlationId = uuidv4();
+    await this.circuitBreaker.fire(() =>
+      this.retryRequest(
+        () =>
+          this.axios.post(`/sessions/${sessionId}:sendMessage`, {
+            prompt: message,
+          }),
+        correlationId,
+        'POST',
+        `/sessions/${sessionId}:sendMessage`,
+        { prompt: message }
+      )
     );
   }
 
   async approvePlan(sessionId: string): Promise<void> {
-    await this.retryRequest(() =>
-      this.axios.post(`/sessions/${sessionId}:approvePlan`)
+    const correlationId = uuidv4();
+    await this.circuitBreaker.fire(() =>
+      this.retryRequest(
+        () => this.axios.post(`/sessions/${sessionId}:approvePlan`),
+        correlationId,
+        'POST',
+        `/sessions/${sessionId}:approvePlan`
+      )
     );
   }
 }

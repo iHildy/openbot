@@ -10,6 +10,10 @@ import {
 } from 'discord.js';
 import { SlashCommandBuilder } from '@discordjs/builders';
 import { GitHubClient } from '../../services/github/client.js';
+import {
+  createPermissionErrorEmbed,
+  createApiErrorEmbed,
+} from '../../utils/embeds.js';
 
 interface GitHubRepo {
   full_name: string;
@@ -70,7 +74,7 @@ export default {
     const ownerId = process.env.OWNER_ID || '';
     if (!ownerId || interaction.user.id !== ownerId) {
       return interaction.editReply({
-        content: 'You are not authorized to use this command.',
+        embeds: [createPermissionErrorEmbed('create new sessions')],
       });
     }
 
@@ -105,7 +109,9 @@ export default {
 
     // Fetch GitHub activity
     if (!process.env.GITHUB_TOKEN) {
-      return interaction.editReply({ content: 'GitHub token not configured.' });
+      return interaction.editReply({
+        embeds: [createApiErrorEmbed('GitHub', 'fetch repository data')],
+      });
     }
     const githubUsername = interaction.user.username;
     const githubClient = new GitHubClient(process.env.GITHUB_TOKEN);
@@ -156,7 +162,9 @@ Suggest the best GitHub repo and branch to work on this task. Return JSON: { "re
       });
       suggestion = JSON.parse(result.text);
     } catch {
-      return interaction.editReply({ content: 'Failed to analyze with AI.' });
+      return interaction.editReply({
+        embeds: [createApiErrorEmbed('AI service', 'analyze the task')],
+      });
     }
 
     // Get branch activity for suggestion

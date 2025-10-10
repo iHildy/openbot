@@ -10,6 +10,11 @@ import {
 import { JulesClient } from '../services/jules/client.js';
 import { createSession } from '../services/database/prisma.js';
 import { pendingConfirmations } from '../services/pendingConfirmations.js';
+import { logger } from '../utils/logger.js';
+import {
+  createNotFoundErrorEmbed,
+  createApiErrorEmbed,
+} from '../utils/embeds.js';
 
 export default {
   id: 'repoConfirmation',
@@ -21,7 +26,11 @@ export default {
     const data = pendingConfirmations.get(interaction.message!.id);
     if (!data)
       return interaction.reply({
-        content: 'Session expired.',
+        embeds: [
+          createNotFoundErrorEmbed(
+            'pending session data (session may have expired)'
+          ),
+        ],
         ephemeral: true,
       });
 
@@ -50,13 +59,24 @@ export default {
       const source = sources.find((s) => s.id === `github/${suggestion.repo}`);
       if (!source) {
         return interaction.editReply({
-          content: 'Suggested repo not found in Jules sources.',
-          embeds: [],
+          embeds: [createNotFoundErrorEmbed('repository in Jules sources')],
           components: [],
         });
       }
 
       try {
+        logger.info(
+          {
+            sessionId: 'pending',
+            discordUserId: interaction.user.id,
+            discordChannelId: interaction.channelId,
+            repo: suggestion.repo,
+            branch: suggestion.branch,
+            task: task.substring(0, 100),
+          },
+          'Session creation started'
+        );
+
         const session = await julesClient.createSession(
           task,
           source.id,
@@ -65,6 +85,18 @@ export default {
             requirePlanApproval: !autoApprove,
             automationMode: autoPr ? 'AUTO_CREATE_PR' : undefined,
           }
+        );
+
+        logger.info(
+          {
+            sessionId: session.id,
+            discordUserId: interaction.user.id,
+            discordChannelId: interaction.channelId,
+            repo: suggestion.repo,
+            branch: suggestion.branch,
+            state: session.state,
+          },
+          'Session created successfully'
         );
 
         await createSession({
@@ -84,9 +116,14 @@ export default {
         });
 
         // Start polling for the session
+        logger.info({ sessionId: session.id }, 'Starting session polling');
         await client.pollingManager.startPolling(
           session.id,
           interaction.channelId!
+        );
+        logger.info(
+          { sessionId: session.id },
+          'Session polling started successfully'
         );
 
         const sessionEmbed = new EmbedBuilder()
@@ -95,10 +132,19 @@ export default {
           .setColor(0x00ff00);
 
         await interaction.editReply({ embeds: [sessionEmbed], components: [] });
-      } catch {
+      } catch (error) {
+        logger.error(
+          {
+            discordUserId: interaction.user.id,
+            discordChannelId: interaction.channelId,
+            repo: suggestion.repo,
+            branch: suggestion.branch,
+            error: error instanceof Error ? error.message : 'Unknown error',
+          },
+          'Session creation failed'
+        );
         await interaction.editReply({
-          content: 'Failed to create session.',
-          embeds: [],
+          embeds: [createApiErrorEmbed('Jules', 'create the session')],
           components: [],
         });
       }

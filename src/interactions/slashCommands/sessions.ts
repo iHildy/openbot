@@ -2,6 +2,7 @@ import { Client, ChatInputCommandInteraction, EmbedBuilder } from 'discord.js';
 import { SlashCommandBuilder } from '@discordjs/builders';
 import { JulesClient } from '../../services/jules/client.js';
 import { prisma } from '../../services/database/prisma.js';
+import { createNotFoundErrorEmbed } from '../../utils/embeds.js';
 
 const julesClient = new JulesClient();
 
@@ -107,7 +108,9 @@ export default {
     }
 
     if (embeds.length === 0) {
-      return interaction.editReply('No sessions found matching the criteria.');
+      return interaction.editReply({
+        embeds: [createNotFoundErrorEmbed('sessions matching the criteria')],
+      });
     }
 
     await interaction.editReply({ embeds });

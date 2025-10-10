@@ -1,4 +1,6 @@
 import { PrismaClient, Prisma } from '@prisma/client';
+import { logger } from '../../utils/logger.js';
+import { logError } from '../../utils/errorHandler.js';
 
 const prisma = new PrismaClient();
 
@@ -23,20 +25,36 @@ export interface CreateSessionData {
 
 export async function createSession(data: CreateSessionData) {
   try {
-    return await prisma.julesSession.create({ data });
+    logger.info({ sessionId: data.sessionId }, 'Creating session in database');
+    const result = await prisma.julesSession.create({ data });
+    logger.info({ sessionId: data.sessionId }, 'Session created in database');
+    return result;
   } catch (error) {
+    await logError(
+      error instanceof Error ? error : new Error(String(error)),
+      undefined,
+      data.sessionId
+    );
     throw new Error(`Failed to create session: ${error}`);
   }
 }
 
 export async function updateSessionStatus(sessionId: string, status: string) {
   try {
-    return await prisma.julesSession.update({
+    logger.info({ sessionId, status }, 'Updating session status');
+    const result = await prisma.julesSession.update({
       where: { sessionId },
       data: { status },
     });
+    logger.info({ sessionId, status }, 'Session status updated');
+    return result;
   } catch (error) {
-    throw new Error(`Failed to update session status: ${error}`);
+    await logError(
+      error instanceof Error ? error : new Error(String(error)),
+      undefined,
+      sessionId
+    );
+    throw new Error(`Failed to update polling state: ${error}`);
   }
 }
 
@@ -47,24 +65,45 @@ export async function updatePollingState(
   pollErrorCount?: number
 ) {
   try {
+    logger.info(
+      { sessionId, pollingActive, lastPolledAt, pollErrorCount },
+      'Updating polling state'
+    );
     const data: Prisma.JulesSessionUpdateInput = { pollingActive };
     if (lastPolledAt !== undefined) data.lastPolledAt = lastPolledAt;
     if (pollErrorCount !== undefined) data.pollErrorCount = pollErrorCount;
-    return await prisma.julesSession.update({
+    const result = await prisma.julesSession.update({
       where: { sessionId },
       data,
     });
+    logger.info({ sessionId }, 'Polling state updated');
+    return result;
   } catch (error) {
-    throw new Error(`Failed to update polling state: ${error}`);
+    await logError(
+      error instanceof Error ? error : new Error(String(error)),
+      undefined,
+      sessionId
+    );
+    throw new Error(`Failed to update session status: ${error}`);
   }
 }
 
 export async function getActiveSessions() {
   try {
-    return await prisma.julesSession.findMany({
+    logger.info('Retrieving active sessions');
+    const result = await prisma.julesSession.findMany({
       where: { pollingActive: true },
     });
+    logger.info(
+      { activeSessionCount: result.length },
+      'Active sessions retrieved'
+    );
+    return result;
   } catch (error) {
+    logger.error(
+      { error: error instanceof Error ? error.message : 'Unknown error' },
+      'Failed to get active sessions'
+    );
     throw new Error(`Failed to get active sessions: ${error}`);
   }
 }
@@ -75,11 +114,22 @@ export async function storeActivity(
   content: string
 ) {
   try {
-    return await prisma.sessionActivity.create({
+    logger.info({ sessionId, type }, 'Storing activity');
+    const result = await prisma.sessionActivity.create({
       data: { sessionId, type, content },
     });
+    logger.info(
+      { sessionId, type, activityId: result.activityId },
+      'Activity stored'
+    );
+    return result;
   } catch (error) {
-    throw new Error(`Failed to store activity: ${error}`);
+    await logError(
+      error instanceof Error ? error : new Error(String(error)),
+      undefined,
+      sessionId
+    );
+    throw new Error(`Failed to get active sessions: ${error}`);
   }
 }
 

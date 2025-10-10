@@ -47,6 +47,7 @@ export interface BotConfig {
   polling: PollingConfig;
   github: GitHubApiConfig;
   longPolling: LongPollingConfig;
+  ownerId: string;
 }
 
 export const botConfig: BotConfig = {
@@ -86,4 +87,5 @@ export const botConfig: BotConfig = {
     errorRetryDelay: 5000,
     maxConcurrentPolls: 50,
   },
+  ownerId: process.env.BOT_OWNER_ID || '',
 };
