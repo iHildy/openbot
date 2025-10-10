@@ -1,38 +1,40 @@
 # Build stage
 FROM node:20-alpine AS builder
 
-# Install pnpm
-RUN npm install -g pnpm
+# Install npm
+RUN npm install -g npm
 
 # Set working directory
 WORKDIR /app
 
 # Copy package files
-COPY package.json pnpm-lock.yaml ./
+COPY package.json package-lock.json ./
+
+# Copy scripts directory (needed for postinstall)
+COPY scripts/ ./scripts/
 
 # Install all dependencies (including dev dependencies for building)
-RUN pnpm install --frozen-lockfile
+RUN npm ci
 
 # Run postinstall script to patch Copilot CLI
-RUN pnpm run postinstall
+RUN npm run postinstall
 
 # Copy source code
 COPY src/ ./src/
 COPY prisma/ ./prisma/
 COPY tsconfig.json ./
-COPY scripts/ ./scripts/
 
 # Generate Prisma client
-RUN pnpm db:generate
+RUN npm run db:generate
 
 # Build TypeScript
-RUN pnpm build
+RUN npm run build
 
 # Runtime stage
 FROM node:20-alpine AS runtime
 
-# Install pnpm
-RUN npm install -g pnpm
+# Install npm
+RUN npm install -g npm
 
 # Install dumb-init for proper signal handling
 RUN apk add --no-cache dumb-init
@@ -41,7 +43,7 @@ RUN apk add --no-cache dumb-init
 WORKDIR /app
 
 # Copy package files
-COPY package.json pnpm-lock.yaml ./
+COPY package.json package-lock.json ./
 
 # Copy Prisma files
 COPY prisma/ ./prisma/
@@ -67,4 +69,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 
 # Run database migrations and start the bot
 ENTRYPOINT ["dumb-init", "--"]
-CMD ["sh", "-c", "pnpm db:migrate && node dist/index.js"]
+CMD ["sh", "-c", "npm run db:migrate && node dist/index.js"]

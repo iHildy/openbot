@@ -17,13 +17,10 @@ services:
       - OWNER_ID=${OWNER_ID}
       # GitHub (if needed)
       - GITHUB_TOKEN=${GITHUB_TOKEN}
-      # Jules/OpenAI
+      # Jules
       - JULES_API_KEY=${JULES_API_KEY}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-    volumes:
-      - ./.env:/app/.env:ro
     healthcheck:
-      test: ['CMD', 'node', '-e', 'process.exit(0)']
+      test: ["CMD", "node", "-e", "process.exit(0)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -45,8 +42,8 @@ services:
     healthcheck:
       test:
         [
-          'CMD-SHELL',
-          'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-openbot}',
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-openbot}",
         ]
       interval: 10s
       timeout: 5s
