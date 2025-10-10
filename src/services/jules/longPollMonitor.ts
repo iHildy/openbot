@@ -1,12 +1,12 @@
-import { Client, TextChannel, EmbedBuilder } from 'discord.js';
-import { JulesClient, Activity } from './client.js';
-import { ActivityFormatter } from './formatters.js';
+import { Client, EmbedBuilder, TextChannel } from 'discord.js';
+import { logger } from '../../utils/logger.js';
 import {
-  updateSessionStatus,
   storeActivity,
   updatePollingState,
+  updateSessionStatus,
 } from '../database/prisma.js';
-import { logger } from '../../utils/logger.js';
+import { Activity, JulesClient } from './client.js';
+import { ActivityFormatter } from './formatters.js';
 
 interface PollingState {
   lastActivityId: string | null;
@@ -62,6 +62,14 @@ export class LongPollMonitor {
       { sessionId: this.sessionId },
       'Polling state updated to active'
     );
+
+    // Wait 60 seconds before starting to poll to allow session to propagate
+    logger.info(
+      { sessionId: this.sessionId },
+      'Waiting 60 seconds before starting polling to allow session propagation'
+    );
+    await new Promise((resolve) => setTimeout(resolve, 60000));
+
     this.poll();
   }
 
@@ -92,6 +100,20 @@ export class LongPollMonitor {
         { sessionId: this.sessionId },
         'Connection established successfully, retrieved activities'
       );
+
+      // Additional validation in case listActivities doesn't catch all edge cases
+      if (!activities || !Array.isArray(activities)) {
+        logger.error(
+          {
+            sessionId: this.sessionId,
+            activitiesType: typeof activities,
+            activitiesValue: activities,
+          },
+          'listActivities returned invalid result'
+        );
+        throw new Error('Activities response is not a valid array');
+      }
+
       const newActivities = this.filterNewActivities(activities);
 
       if (newActivities.length > 0) {

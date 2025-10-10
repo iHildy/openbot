@@ -64,12 +64,6 @@ export default {
         'User approved Copilot CLI repo suggestion, creating Jules session'
       );
 
-      await interaction.editReply({
-        content: 'Creating session...',
-        embeds: [],
-        components: [],
-      });
-
       const julesClient = new JulesClient();
       const sources = await julesClient.listSources();
       const source = sources.find(
@@ -87,9 +81,9 @@ export default {
           },
           'Suggested repository not found in Jules sources'
         );
-        return interaction.editReply({
+        return interaction.reply({
           embeds: [createNotFoundErrorEmbed('repository in Jules sources')],
-          components: [],
+          ephemeral: true,
         });
       }
 
@@ -116,7 +110,7 @@ export default {
           source.id,
           suggestion.branch,
           {
-            requirePlanApproval: !autoApprove,
+            requirePlanApproval: autoApprove ? true : undefined,
             automationMode: autoPr ? 'AUTO_CREATE_PR' : undefined,
           }
         );
@@ -185,7 +179,7 @@ export default {
           .setDescription(`[View Session](${session.url})`)
           .setColor(0x00ff00);
 
-        await interaction.editReply({ embeds: [sessionEmbed], components: [] });
+        await interaction.reply({ embeds: [sessionEmbed], ephemeral: true });
       } catch (error) {
         logger.error(
           {
@@ -201,9 +195,9 @@ export default {
           },
           'Session creation failed for Copilot CLI suggestion'
         );
-        await interaction.editReply({
+        await interaction.reply({
           embeds: [createApiErrorEmbed('Jules', 'create the session')],
-          components: [],
+          ephemeral: true,
         });
       }
     } else if (interaction.customId === 'deny') {

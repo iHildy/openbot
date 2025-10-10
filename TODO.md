@@ -1,1 +1,3 @@
 - Provide context of JulesSession rows with the same discordChannelId and guildName in the prompt builder, this is very valuable context for the agent to pick a repo and branch.
+- If /new repo detection is >= 90%, skip the confirmation step and just create the session.
+- Implement prompt rewrite for the /new command for the coding agent, currently only shows the value in the task param.

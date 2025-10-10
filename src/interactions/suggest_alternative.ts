@@ -74,7 +74,7 @@ export default {
     // Create session
     try {
       const session = await julesClient.createSession(task, source.id, branch, {
-        requirePlanApproval: !autoApprove,
+        requirePlanApproval: autoApprove ? true : undefined,
         automationMode: autoPr ? 'AUTO_CREATE_PR' : undefined,
       });
 

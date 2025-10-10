@@ -335,7 +335,55 @@ export class JulesClient {
         `/sessions/${sessionId}/activities`
       )
     );
-    return (data as { activities: Activity[] }).activities;
+
+    // Validate response structure
+    if (!data || typeof data !== 'object' || data === null) {
+      logger.error(
+        { correlationId, sessionId, data, dataType: typeof data },
+        'Invalid API response: not a valid object'
+      );
+      throw new Error('Invalid API response format');
+    }
+
+    const response = data as { activities?: unknown; nextPageToken?: string };
+
+    if (!response.activities) {
+      logger.warn(
+        { correlationId, sessionId },
+        'API response missing activities field'
+      );
+      return [];
+    }
+
+    if (!Array.isArray(response.activities)) {
+      logger.error(
+        {
+          correlationId,
+          sessionId,
+          activitiesType: typeof response.activities,
+        },
+        'API response activities field is not an array'
+      );
+      throw new Error('API response activities field is not an array');
+    }
+
+    logger.debug(
+      {
+        correlationId,
+        sessionId,
+        activitiesCount: response.activities.length,
+        activitiesType: typeof response.activities,
+        firstActivity:
+          response.activities.length > 0
+            ? {
+                id: response.activities[0].id,
+                originator: response.activities[0].originator,
+              }
+            : null,
+      },
+      'Successfully retrieved activities'
+    );
+    return response.activities as Activity[];
   }
 
   async sendMessage(sessionId: string, message: string): Promise<void> {
