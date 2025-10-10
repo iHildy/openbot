@@ -223,15 +223,46 @@ export class JulesClient {
 
   async listSources(): Promise<Source[]> {
     const correlationId = uuidv4();
-    const data = await this.circuitBreaker.fire(() =>
-      this.retryRequest(
-        () => this.axios.get('/sources'),
-        correlationId,
-        'GET',
-        '/sources'
-      )
+    const allSources: Source[] = [];
+    let pageToken: string | undefined;
+
+    do {
+      const params: Record<string, string | number> = { pageSize: 100 };
+      if (pageToken) {
+        params.pageToken = pageToken;
+      }
+
+      const data = await this.circuitBreaker.fire(() =>
+        this.retryRequest(
+          () => this.axios.get('/sources', { params }),
+          correlationId,
+          'GET',
+          '/sources',
+          params
+        )
+      );
+
+      const response = data as { sources: Source[]; nextPageToken?: string };
+      allSources.push(...response.sources);
+      pageToken = response.nextPageToken;
+
+      logger.debug(
+        {
+          correlationId,
+          sourcesCount: response.sources.length,
+          totalSourcesSoFar: allSources.length,
+          hasNextPage: !!pageToken,
+        },
+        'Fetched sources page'
+      );
+    } while (pageToken);
+
+    logger.info(
+      { correlationId, totalSources: allSources.length },
+      'Completed fetching all sources'
     );
-    return (data as { sources: Source[] }).sources;
+
+    return allSources;
   }
 
   async createSession(
