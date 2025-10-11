@@ -1,3 +1,7 @@
 - Provide context of JulesSession rows with the same discordChannelId and guildName in the prompt builder, this is very valuable context for the agent to pick a repo and branch.
 - If /new repo detection is >= 90%, skip the confirmation step and just create the session.
 - Implement prompt rewrite for the /new command for the coding agent, currently only shows the value in the task param.
+- Fix the plan approval requirement bug, the plan approval requirement is not being set correctly. It should default to undefined if auto_approve is false or undefined.
+- If a task is still being pulled after it's date in the databse is greater than 3 hours old, stop the polling and update the status to failed.
+- Update "Session COMPLETED" embed to include link to the session in the web UI and the github PR. And include the session title with branch and repo. and have it use the discord reply feature to reply to the orignal "Jules Session Suggestion" message that was sent by the bot for that task. Similar goes for the Session FAILED embed, Session Paused, Session Deleted, etc.
+- If there are not jules_sessions with an active status in the table, then stop polling. Still check for changes in the table, but do not send an jules api request.

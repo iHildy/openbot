@@ -36,6 +36,14 @@ export async function monitorSessions(client: Client) {
     );
 
     for (const session of activeSessions) {
+      if (session.pollingActive) {
+        logger.debug(
+          { sessionId: session.sessionId },
+          'Skipping monitor pass because dedicated polling is active'
+        );
+        continue;
+      }
+
       try {
         const julesSession = await julesClient.getSession(session.sessionId);
 

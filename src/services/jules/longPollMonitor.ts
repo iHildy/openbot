@@ -69,9 +69,12 @@ export class LongPollMonitor {
       { sessionId: this.sessionId },
       'Waiting 60 seconds before starting polling to allow session propagation'
     );
-    await new Promise((resolve) => setTimeout(resolve, 60000));
-
-    this.poll();
+    this.pollTimer = setTimeout(() => {
+      if (!this.state.isActive) {
+        return;
+      }
+      this.poll();
+    }, 60000);
   }
 
   async stop(): Promise<void> {
