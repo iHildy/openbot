@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { botConfig } from '../config/bot.config.js';
 import { executeCopilotCli } from '../services/copilot/cli.js';
+import { Activity } from '../services/jules/client.js';
 
 export function validateRepoFormat(repo: string): boolean {
   return /^[\w.-]+\/[\w.-]+$/.test(repo);
@@ -18,6 +19,31 @@ export function validateSessionIDs(ids: string | string[]): boolean {
 
 export function validateMessageCounts(count: number): boolean {
   return Number.isInteger(count) && count >= 0;
+}
+
+/**
+ * Determines the activity type based on which optional field is present
+ */
+function getActivityType(activity: Activity): string | null {
+  if (activity.sessionCompleted) return 'sessionCompleted';
+  if (activity.sessionFailed) return 'sessionFailed';
+  if (activity.planGenerated) return 'planGenerated';
+  if (activity.planApproved) return 'planApproved';
+  if (activity.progressUpdated) return 'progressUpdated';
+  if (activity.agentMessaged) return 'agentMessaged';
+  if (activity.userMessaged) return 'userMessaged';
+  if (activity.artifacts?.some((a) => a.changeSet)) return 'changeSet';
+  if (activity.artifacts?.some((a) => a.media)) return 'media';
+  if (activity.artifacts?.some((a) => a.bashOutput)) return 'bashOutput';
+  return null;
+}
+
+/**
+ * Checks if an activity should be sent to Discord based on the configured activity filter
+ */
+export function shouldSendActivity(activity: Activity): boolean {
+  const activityType = getActivityType(activity);
+  return activityType ? botConfig.activityFilter.includes(activityType) : false;
 }
 
 /**

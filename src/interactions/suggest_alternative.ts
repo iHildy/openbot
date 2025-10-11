@@ -1,11 +1,11 @@
-import { Client, ModalSubmitInteraction, EmbedBuilder } from 'discord.js';
-import { JulesClient } from '../services/jules/client.js';
-import { GitHubClient } from '../services/github/client.js';
+import { Client, EmbedBuilder, ModalSubmitInteraction } from 'discord.js';
 import { createSession } from '../services/database/prisma.js';
+import { GitHubClient } from '../services/github/client.js';
+import { JulesClient } from '../services/jules/client.js';
 import { pendingConfirmations } from '../services/pendingConfirmations.js';
 import {
-  createNotFoundErrorEmbed,
   createApiErrorEmbed,
+  createNotFoundErrorEmbed,
 } from '../utils/embeds.js';
 
 export default {
@@ -43,7 +43,9 @@ export default {
     // Validate repo
     const julesClient = new JulesClient();
     const sources = await julesClient.listSources();
-    const source = sources.find((s) => s.id === `github/${repo}`);
+    const source = sources.find(
+      (s) => s.id.toLowerCase() === `github/${repo}`.toLowerCase()
+    );
     if (!source) {
       return interaction.editReply({
         embeds: [createNotFoundErrorEmbed('repository in Jules sources')],
@@ -72,7 +74,7 @@ export default {
     // Create session
     try {
       const session = await julesClient.createSession(task, source.id, branch, {
-        requirePlanApproval: !autoApprove,
+        requirePlanApproval: autoApprove ? true : undefined,
         automationMode: autoPr ? 'AUTO_CREATE_PR' : undefined,
       });
 

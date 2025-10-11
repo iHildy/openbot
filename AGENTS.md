@@ -37,6 +37,7 @@ This project is a Discord bot built with `discord.js` for interacting with ai co
 - Don't create documentation files unless specified by the user.
 - When installing dependencies, use `npm install` with the `@latest` tag on each dependency.
 - Prefer using `npm` over `pnpm or yarn`, this includes prefering `npx` over `pnpx`.
+- Don't run `npm run format` unless it's specified by the user, it will NOT fix the code.
 
 **For handling a new bot event:**
 

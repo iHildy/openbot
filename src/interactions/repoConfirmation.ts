@@ -16,6 +16,51 @@ import {
 } from '../utils/embeds.js';
 import { logger } from '../utils/logger.js';
 
+const formatAlternatives = (
+  alternatives: Array<{ repo: string; branch: string; reasoning: string }>
+) =>
+  alternatives
+    .slice(0, 3)
+    .map(
+      (alternative) =>
+        `${alternative.repo}/${alternative.branch}: ${alternative.reasoning}`
+    )
+    .join('\n') || 'None';
+
+const buildSuggestionEmbed = (
+  suggestion: {
+    repo: string;
+    branch: string;
+    reasoning: string;
+    confidence: number;
+    alternatives: Array<{ repo: string; branch: string; reasoning: string }>;
+  },
+  status: { label: string; color: number; footer?: string }
+) => {
+  const embed = new EmbedBuilder()
+    .setTitle('Jules Session Suggestion')
+    .setDescription(
+      `**Suggested:** ${suggestion.repo}/${suggestion.branch}\n` +
+        `**Reasoning:** ${suggestion.reasoning}\n` +
+        `**Confidence:** ${(suggestion.confidence * 100).toFixed(1)}%`
+    )
+    .addFields({
+      name: 'Alternatives',
+      value: formatAlternatives(suggestion.alternatives),
+    })
+    .addFields({
+      name: 'Status',
+      value: status.label,
+    })
+    .setColor(status.color);
+
+  if (status.footer) {
+    embed.setFooter({ text: status.footer });
+  }
+
+  return embed;
+};
+
 export default {
   id: 'repoConfirmation',
   type: 'button',
@@ -48,6 +93,17 @@ export default {
     if (interaction.customId === 'approve') {
       await interaction.deferUpdate();
 
+      const approvedEmbed = buildSuggestionEmbed(suggestion, {
+        label: '✅ Approved',
+        color: 0x2ecc71,
+        footer: `Approved by ${interaction.user.tag}`,
+      });
+
+      await interaction.editReply({
+        embeds: [approvedEmbed],
+        components: [],
+      });
+
       logger.info(
         {
           copilotSuggestionApproval: {
@@ -64,34 +120,42 @@ export default {
         'User approved Copilot CLI repo suggestion, creating Jules session'
       );
 
-      await interaction.editReply({
-        content: 'Creating session...',
-        embeds: [],
-        components: [],
-      });
-
-      const julesClient = new JulesClient();
-      const sources = await julesClient.listSources();
-      const source = sources.find((s) => s.id === `github/${suggestion.repo}`);
-      if (!source) {
-        logger.warn(
-          {
-            copilotSuggestionApproval: {
-              discordUserId: interaction.user.id,
-              discordChannelId: interaction.channelId,
-              suggestedRepo: suggestion.repo,
-              availableSources: sources.map((s) => s.id),
-            },
-          },
-          'Suggested repository not found in Jules sources'
-        );
-        return interaction.editReply({
-          embeds: [createNotFoundErrorEmbed('repository in Jules sources')],
-          components: [],
-        });
-      }
-
       try {
+        const julesClient = new JulesClient();
+        const sources = await julesClient.listSources();
+        const source = sources.find(
+          (s) => s.id.toLowerCase() === `github/${suggestion.repo}`.toLowerCase()
+        );
+        if (!source) {
+          logger.warn(
+            {
+              copilotSuggestionApproval: {
+                discordUserId: interaction.user.id,
+                discordChannelId: interaction.channelId,
+                suggestedRepo: suggestion.repo,
+                availableSources: sources.map((s) => s.id),
+              },
+            },
+            'Suggested repository not found in Jules sources'
+          );
+
+          const notFoundEmbed = buildSuggestionEmbed(suggestion, {
+            label: '❌ Repository not found in Jules sources',
+            color: 0xe74c3c,
+          });
+
+          await interaction.editReply({
+            embeds: [notFoundEmbed],
+            components: [],
+          });
+
+          await interaction.followUp({
+            embeds: [createNotFoundErrorEmbed('repository in Jules sources')],
+            ephemeral: true,
+          });
+          return;
+        }
+
         logger.info(
           {
             sessionId: 'pending',
@@ -114,7 +178,7 @@ export default {
           source.id,
           suggestion.branch,
           {
-            requirePlanApproval: !autoApprove,
+            requirePlanApproval: autoApprove ? true : undefined,
             automationMode: autoPr ? 'AUTO_CREATE_PR' : undefined,
           }
         );
@@ -183,7 +247,7 @@ export default {
           .setDescription(`[View Session](${session.url})`)
           .setColor(0x00ff00);
 
-        await interaction.editReply({ embeds: [sessionEmbed], components: [] });
+        await interaction.followUp({ embeds: [sessionEmbed], ephemeral: true });
       } catch (error) {
         logger.error(
           {
@@ -199,9 +263,19 @@ export default {
           },
           'Session creation failed for Copilot CLI suggestion'
         );
+        const errorEmbed = buildSuggestionEmbed(suggestion, {
+          label: '❌ Failed to start session',
+          color: 0xe74c3c,
+        });
+
         await interaction.editReply({
-          embeds: [createApiErrorEmbed('Jules', 'create the session')],
+          embeds: [errorEmbed],
           components: [],
+        });
+
+        await interaction.followUp({
+          embeds: [createApiErrorEmbed('Jules', 'create the session')],
+          ephemeral: true,
         });
       }
     } else if (interaction.customId === 'deny') {

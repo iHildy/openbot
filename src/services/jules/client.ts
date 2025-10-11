@@ -110,12 +110,16 @@ interface CreateSessionOptions {
 }
 
 class JulesApiError extends Error {
+  public response?: { status?: number };
+
   constructor(
     public status: number,
-    message: string
+    message: string,
+    response?: { status?: number }
   ) {
     super(message);
     this.name = 'JulesApiError';
+    this.response = response;
   }
 }
 
@@ -124,6 +128,15 @@ export class JulesClient {
   private circuitBreaker: CircuitBreaker;
 
   constructor() {
+    logger.info(
+      {
+        hasApiKey: !!botConfig.jules.apiKey,
+        apiKeyLength: botConfig.jules.apiKey.length,
+        baseUrl: botConfig.jules.baseUrl,
+      },
+      'Initializing JulesClient'
+    );
+
     this.axios = axios.create({
       baseURL: botConfig.jules.baseUrl,
       timeout: botConfig.jules.timeout,
@@ -140,7 +153,11 @@ export class JulesClient {
           await this.delay(1000);
           return this.axios.request(error.config);
         }
-        throw new JulesApiError(error.response?.status || 500, error.message);
+        throw new JulesApiError(
+          error.response?.status || 500,
+          error.message,
+          error.response
+        );
       }
     );
 
@@ -203,6 +220,7 @@ export class JulesClient {
         return response.data;
       } catch (error) {
         lastError = error as Error;
+
         if (!this.isRetryableError(error)) {
           await logError(lastError, correlationId);
           throw lastError;
@@ -223,15 +241,46 @@ export class JulesClient {
 
   async listSources(): Promise<Source[]> {
     const correlationId = uuidv4();
-    const data = await this.circuitBreaker.fire(() =>
-      this.retryRequest(
-        () => this.axios.get('/sources'),
-        correlationId,
-        'GET',
-        '/sources'
-      )
+    const allSources: Source[] = [];
+    let pageToken: string | undefined;
+
+    do {
+      const params: Record<string, string | number> = { pageSize: 100 };
+      if (pageToken) {
+        params.pageToken = pageToken;
+      }
+
+      const data = await this.circuitBreaker.fire(() =>
+        this.retryRequest(
+          () => this.axios.get('/sources', { params }),
+          correlationId,
+          'GET',
+          '/sources',
+          params
+        )
+      );
+
+      const response = data as { sources: Source[]; nextPageToken?: string };
+      allSources.push(...response.sources);
+      pageToken = response.nextPageToken;
+
+      logger.debug(
+        {
+          correlationId,
+          sourcesCount: response.sources.length,
+          totalSourcesSoFar: allSources.length,
+          hasNextPage: !!pageToken,
+        },
+        'Fetched sources page'
+      );
+    } while (pageToken);
+
+    logger.info(
+      { correlationId, totalSources: allSources.length },
+      'Completed fetching all sources'
     );
-    return (data as { sources: Source[] }).sources;
+
+    return allSources;
   }
 
   async createSession(
@@ -286,7 +335,55 @@ export class JulesClient {
         `/sessions/${sessionId}/activities`
       )
     );
-    return (data as { activities: Activity[] }).activities;
+
+    // Validate response structure
+    if (!data || typeof data !== 'object' || data === null) {
+      logger.error(
+        { correlationId, sessionId, data, dataType: typeof data },
+        'Invalid API response: not a valid object'
+      );
+      throw new Error('Invalid API response format');
+    }
+
+    const response = data as { activities?: unknown; nextPageToken?: string };
+
+    if (!response.activities) {
+      logger.warn(
+        { correlationId, sessionId },
+        'API response missing activities field'
+      );
+      return [];
+    }
+
+    if (!Array.isArray(response.activities)) {
+      logger.error(
+        {
+          correlationId,
+          sessionId,
+          activitiesType: typeof response.activities,
+        },
+        'API response activities field is not an array'
+      );
+      throw new Error('API response activities field is not an array');
+    }
+
+    logger.debug(
+      {
+        correlationId,
+        sessionId,
+        activitiesCount: response.activities.length,
+        activitiesType: typeof response.activities,
+        firstActivity:
+          response.activities.length > 0
+            ? {
+                id: response.activities[0].id,
+                originator: response.activities[0].originator,
+              }
+            : null,
+      },
+      'Successfully retrieved activities'
+    );
+    return response.activities as Activity[];
   }
 
   async sendMessage(sessionId: string, message: string): Promise<void> {
@@ -309,7 +406,7 @@ export class JulesClient {
     const correlationId = uuidv4();
     await this.circuitBreaker.fire(() =>
       this.retryRequest(
-        () => this.axios.post(`/sessions/${sessionId}:approvePlan`),
+        () => this.axios.post(`/sessions/${sessionId}:approvePlan`, {}),
         correlationId,
         'POST',
         `/sessions/${sessionId}:approvePlan`

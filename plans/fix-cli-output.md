@@ -1,4 +1,5 @@
 <!-- fe40c0aa-067a-4cde-a2f5-683bdec790f4 21495f41-66e5-484a-a273-bc99b0aaa066 -->
+
 # Fix GitHub Copilot CLI JSON Parsing
 
 ## Problem Analysis
